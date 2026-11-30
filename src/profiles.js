@@ -35,6 +35,11 @@ function mealsKey(profileId, date) {
   return `dietGuide.profile.${profileId}.meals.${date}`;
 }
 
+// Exercise lives under its own key, so meal history and the calorie math never see it.
+function exerciseKey(profileId, date) {
+  return `dietGuide.profile.${profileId}.exercise.${date}`;
+}
+
 export function loadProfiles() {
   return loadJson(PROFILES_KEY, []);
 }
@@ -57,7 +62,7 @@ export function updateProfile(id, changes) {
   );
 }
 
-/** Removes a profile and every meal logged under it. */
+/** Removes a profile and every meal and exercise logged under it. */
 export function deleteProfile(id) {
   saveJson(
     PROFILES_KEY,
@@ -86,6 +91,22 @@ export function deleteTodaysMeal(profileId, index) {
   saveTodaysMeals(
     profileId,
     todaysMeals(profileId).filter((_, i) => i !== index),
+  );
+}
+
+export function todaysExercise(profileId) {
+  return loadJson(exerciseKey(profileId, today()), []);
+}
+
+export function saveTodaysExercise(profileId, entries) {
+  saveJson(exerciseKey(profileId, today()), entries);
+}
+
+/** Removes one of today's exercise entries by its position in the list. */
+export function deleteTodaysExercise(profileId, index) {
+  saveTodaysExercise(
+    profileId,
+    todaysExercise(profileId).filter((_, i) => i !== index),
   );
 }
 

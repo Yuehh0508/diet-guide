@@ -120,3 +120,11 @@ export function judgeMeal({ items, dailyTarget, eatenSoFar }) {
 
   return { kcal, verdict, remainingAfter, advice };
 }
+
+/**
+ * The day at a glance. Exercise is shown but not added to what is left: the daily target already
+ * includes the user's usual activity level, so adding workouts on top would count them twice.
+ */
+export function dayOverview({ target, eaten, burned }) {
+  return { target, eaten, burned, left: Math.max(target - eaten, 0), over: Math.max(eaten - target, 0) };
+}

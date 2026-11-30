@@ -1,21 +1,33 @@
-import { ACTIVITY_LEVELS, KCAL_PER_KG_FAT, dailyPlan, judgeMeal, validateGoal } from "./calculator.js";
+import { ACTIVITY_LEVELS, KCAL_PER_KG_FAT, dailyPlan, dayOverview, judgeMeal, validateGoal } from "./calculator.js";
+import {
+  EXERCISES,
+  INTENSITIES,
+  customExercise,
+  exerciseCalories,
+  findExercise,
+  validateExercise,
+} from "./exercises.js";
 import { searchFoods } from "./foodSearch.js";
 import { FOODS, findFood } from "./foods.js";
 import {
   createProfile,
   deleteProfile,
+  deleteTodaysExercise,
   deleteTodaysMeal,
   findProfile,
   loadProfiles,
   migrateSingleGoal,
   pastMealDays,
+  saveTodaysExercise,
   saveTodaysMeals,
+  todaysExercise,
   todaysMeals,
   updateProfile,
 } from "./profiles.js";
 import { mealTypeForHour, suggestAlternatives } from "./suggestions.js";
 
 const OTHER_FOOD = "__other__";
+const OTHER_EXERCISE = "__other__";
 const VERDICT_TITLES = {
   good: "Good for your goal",
   caution: "Fits, but it's a big meal",
@@ -32,6 +44,7 @@ const goalSummary = document.getElementById("goal-summary");
 const profileTitle = document.getElementById("profile-title");
 const profileHeading = document.getElementById("profile-heading");
 const renameForm = document.getElementById("rename-form");
+const exerciseForm = document.getElementById("exercise-form");
 
 // The profile on screen, or null while a new one is being created.
 let currentProfile = null;
@@ -53,6 +66,28 @@ function fillSelects() {
     Object.entries(ACTIVITY_LEVELS)
       .map(([value, level]) => `<option value="${value}">${level.label}</option>`)
       .join("");
+  const groups = [...new Set(EXERCISES.map((exercise) => exercise.group))];
+  exerciseForm.exercise.innerHTML =
+    '<option value="">Choose…</option>' +
+    groups
+      .map((group) => {
+        const options = EXERCISES.filter((exercise) => exercise.group === group)
+          .map((exercise) => `<option>${escapeHtml(exercise.name)}</option>`)
+          .join("");
+        return `<optgroup label="${group}">${options}</optgroup>`;
+      })
+      .join("") +
+    `<option value="${OTHER_EXERCISE}">Something else…</option>`;
+  exerciseForm.intensity.innerHTML =
+    '<option value="">Choose…</option>' +
+    Object.entries(INTENSITIES)
+      .map(([value, level]) => `<option value="${value}">${level.label}</option>`)
+      .join("");
+}
+
+function showCustomExerciseFields() {
+  const isOther = exerciseForm.exercise.value === OTHER_EXERCISE;
+  exerciseForm.querySelectorAll(".custom-exercise").forEach((field) => (field.hidden = !isOther));
 }
 
 function readGoal() {
@@ -117,6 +152,10 @@ function showRenameForm(editing) {
 function resetProfileScreen() {
   profileForm.reset();
   resetMealForm();
+  exerciseForm.reset();
+  showCustomExerciseFields();
+  showErrors("exercise-errors", []);
+  document.getElementById("exercise-saved").hidden = true;
   renameForm.hidden = true;
   profileHeading.hidden = false;
   showErrors("rename-errors", []);
@@ -140,6 +179,9 @@ function openProfile(id) {
   plan = dailyPlan(profile.goal);
   renderPlan();
   showGoalSummary(profile.goal);
+  renderExercise();
+  document.getElementById("profile-tabs").hidden = false;
+  showTab("diet");
 }
 
 function startNewProfile() {
@@ -154,6 +196,10 @@ function startNewProfile() {
   document.getElementById("meal-section").hidden = true;
   document.getElementById("today-section").hidden = true;
   document.getElementById("history-section").hidden = true;
+  // Exercise needs the body weight from a saved goal, so the tabs appear once the profile exists.
+  document.getElementById("profile-tabs").hidden = true;
+  document.getElementById("overview").hidden = true;
+  showTab("diet");
   showGoalForm();
   profileForm.elements.name.focus();
 }
@@ -229,7 +275,7 @@ function renderToday() {
       (m, index) => `
         <li>
           <span>${escapeHtml(m.mealType)}: ${describeMealFoods(m)}, ${m.kcal} kcal</span>
-          <button type="button" class="delete-meal secondary" data-index="${index}"
+          <button type="button" class="delete-entry secondary" data-index="${index}"
             aria-label="Delete this meal">✕</button>
         </li>`,
     )
@@ -238,6 +284,7 @@ function renderToday() {
     ? `Eaten ${eaten} of ${plan.target} kcal. ${Math.max(plan.target - eaten, 0)} kcal left.`
     : "";
   renderHistory();
+  renderOverview();
 }
 
 function formatDay(date) {
@@ -265,6 +312,53 @@ function renderHistory() {
         </li>`;
     })
     .join("");
+}
+
+// ---- Diet and exercise tabs ----
+
+function showTab(name) {
+  for (const tab of ["diet", "exercise"]) {
+    const selected = tab === name;
+    document.getElementById(`tab-${tab}`).setAttribute("aria-selected", String(selected));
+    document.getElementById(`${tab}-tab`).hidden = !selected;
+  }
+}
+
+/** The summary above the tabs, so the day's numbers are visible from both Diet and Exercise. */
+function renderOverview() {
+  const sum = (entries) => entries.reduce((total, entry) => total + entry.kcal, 0);
+  const day = dayOverview({
+    target: plan.target,
+    eaten: sum(todaysMeals(currentProfile.id)),
+    burned: sum(todaysExercise(currentProfile.id)),
+  });
+  document.getElementById("overview-target").textContent = day.target;
+  document.getElementById("overview-eaten").textContent = day.eaten;
+  document.getElementById("overview-burned").textContent = day.burned;
+  document.getElementById("overview-left").textContent = day.over ? `+${day.over}` : day.left;
+  document.getElementById("overview-left-label").textContent = day.over ? "over target" : "left to eat";
+  document.querySelector(".overview-left").classList.toggle("is-over", day.over > 0);
+  document.getElementById("overview").hidden = false;
+}
+
+function renderExercise() {
+  const entries = todaysExercise(currentProfile.id);
+  const burned = entries.reduce((sum, entry) => sum + entry.kcal, 0);
+  document.getElementById("exercise-empty").hidden = entries.length > 0;
+  document.getElementById("exercise-list").innerHTML = entries
+    .map(
+      (entry, index) => `
+        <li>
+          <span>${escapeHtml(entry.name)}: ${entry.minutes} min, about ${entry.kcal} kcal</span>
+          <button type="button" class="delete-entry secondary" data-index="${index}"
+            aria-label="Delete this exercise">✕</button>
+        </li>`,
+    )
+    .join("");
+  document.getElementById("exercise-total").textContent = entries.length
+    ? `About ${burned} kcal burned today.`
+    : "";
+  renderOverview();
 }
 
 function renderSuggestions({ heading, options }) {
@@ -526,7 +620,7 @@ mealForm.addEventListener("submit", (event) => {
   resetMealForm();
 });
 document.getElementById("today-list").addEventListener("click", (event) => {
-  const button = event.target.closest(".delete-meal");
+  const button = event.target.closest(".delete-entry");
   if (!button) return;
   const index = Number(button.dataset.index);
   // The visible text is used so food names show as typed, not as escaped HTML.
@@ -536,6 +630,44 @@ document.getElementById("today-list").addEventListener("click", (event) => {
   // The last verdict counted this meal in "what's left today", so it may no longer be right.
   verdictBox.hidden = true;
   renderToday();
+});
+
+document.getElementById("tab-diet").addEventListener("click", () => showTab("diet"));
+document.getElementById("tab-exercise").addEventListener("click", () => showTab("exercise"));
+
+exerciseForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const choice = exerciseForm.exercise.value;
+  const exercise =
+    choice === OTHER_EXERCISE
+      ? customExercise(exerciseForm.customName.value, exerciseForm.intensity.value)
+      : findExercise(choice);
+  const minutes = Number(exerciseForm.minutes.value);
+  const problems = validateExercise(exercise, minutes);
+  showErrors("exercise-errors", problems);
+  if (problems.length) return;
+
+  const kcal = exerciseCalories(exercise, currentProfile.goal.weightKg, minutes);
+  saveTodaysExercise(currentProfile.id, [...todaysExercise(currentProfile.id), { name: exercise.name, minutes, kcal }]);
+  const saved = document.getElementById("exercise-saved");
+  saved.textContent = `✓ Saved: ${exercise.name}, ${minutes} min, about ${kcal} kcal.`;
+  saved.hidden = false;
+  // Cleared like the meal form, so pressing the button again cannot save the same entry twice.
+  exerciseForm.reset();
+  showCustomExerciseFields();
+  renderExercise();
+});
+
+exerciseForm.exercise.addEventListener("change", showCustomExerciseFields);
+
+document.getElementById("exercise-list").addEventListener("click", (event) => {
+  const button = event.target.closest(".delete-entry");
+  if (!button) return;
+  const entryText = button.closest("li").querySelector("span").textContent;
+  if (!confirm(`Delete this exercise?\n${entryText}`)) return;
+  deleteTodaysExercise(currentProfile.id, Number(button.dataset.index));
+  document.getElementById("exercise-saved").hidden = true;
+  renderExercise();
 });
 
 document.getElementById("clear-today").addEventListener("click", () => {

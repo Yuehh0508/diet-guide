@@ -37,114 +37,166 @@
         </nav>
         <ul id="rename-errors" class="errors" role="alert"></ul>
 
-        <section id="goal-section" class="card">
-          <h2>1. Your goal</h2>
-          <div id="goal-summary" hidden>
-            <p id="goal-summary-text"></p>
-            <button id="edit-goal" type="button" class="secondary">Edit my goal</button>
-          </div>
-          <form id="profile-form" novalidate>
-            <div class="grid">
-              <label class="wide">Profile name
-                <input name="name" type="text" maxlength="40" placeholder="e.g. Alex – summer goal" required />
-              </label>
-              <label>Sex (for the calorie formula)
-                <select name="sex" required>
-                  <option value="">Choose…</option>
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                </select>
-              </label>
-              <label>Age
-                <input name="age" type="number" inputmode="numeric" min="15" max="100" required />
-              </label>
-              <label>Height (cm)
-                <input name="heightCm" type="number" inputmode="decimal" min="120" max="230" required />
-              </label>
-              <label>Weight (kg)
-                <input name="weightKg" type="number" inputmode="decimal" min="35" max="300" step="0.1" required />
-              </label>
-              <label class="wide">Activity level
-                <select name="activity" required></select>
-              </label>
-              <label>Weight to lose (kg)
-                <input name="targetLossKg" type="number" inputmode="decimal" min="0.5" step="0.5" required />
-              </label>
-              <label>In how many weeks
-                <input name="weeks" type="number" inputmode="numeric" min="1" max="104" required />
-              </label>
-            </div>
-            <ul id="profile-errors" class="errors" role="alert"></ul>
-            <div class="actions">
-              <button type="submit">Save and calculate</button>
-              <button id="cancel-edit" type="button" class="secondary">Cancel</button>
-            </div>
-          </form>
-          <div id="plan" hidden></div>
+        <section id="overview" class="overview" aria-label="Today at a glance" hidden>
+          <div><strong id="overview-target"></strong><span>daily target</span></div>
+          <div><strong id="overview-eaten"></strong><span>eaten</span></div>
+          <div><strong id="overview-burned"></strong><span>burned by exercise</span></div>
+          <div class="overview-left"><strong id="overview-left"></strong><span id="overview-left-label">left to eat</span></div>
         </section>
 
-        <section id="meal-section" class="card" hidden>
-          <h2>2. Check a meal</h2>
-          <form id="meal-form" novalidate>
-            <div class="grid">
-              <label>Meal
-                <select name="mealType">
-                  <option>Breakfast</option>
-                  <option>Lunch</option>
-                  <option>Dinner</option>
-                  <option>Snack</option>
-                </select>
+        <div id="profile-tabs" class="tabs" role="tablist" hidden>
+          <button id="tab-diet" type="button" role="tab" aria-selected="true" aria-controls="diet-tab">Diet</button>
+          <button id="tab-exercise" type="button" role="tab" aria-selected="false" aria-controls="exercise-tab">
+            Exercise
+          </button>
+        </div>
+
+        <div id="diet-tab" role="tabpanel" aria-labelledby="tab-diet">
+          <section id="goal-section" class="card">
+            <h2>1. Your goal</h2>
+            <div id="goal-summary" hidden>
+              <p id="goal-summary-text"></p>
+              <button id="edit-goal" type="button" class="secondary">Edit my goal</button>
+            </div>
+            <form id="profile-form" novalidate>
+              <div class="grid">
+                <label class="wide">Profile name
+                  <input name="name" type="text" maxlength="40" placeholder="e.g. Alex – summer goal" required />
+                </label>
+                <label>Sex (for the calorie formula)
+                  <select name="sex" required>
+                    <option value="">Choose…</option>
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </select>
+                </label>
+                <label>Age
+                  <input name="age" type="number" inputmode="numeric" min="15" max="100" required />
+                </label>
+                <label>Height (cm)
+                  <input name="heightCm" type="number" inputmode="decimal" min="120" max="230" required />
+                </label>
+                <label>Weight (kg)
+                  <input name="weightKg" type="number" inputmode="decimal" min="35" max="300" step="0.1" required />
+                </label>
+                <label class="wide">Activity level
+                  <select name="activity" required></select>
+                </label>
+                <label>Weight to lose (kg)
+                  <input name="targetLossKg" type="number" inputmode="decimal" min="0.5" step="0.5" required />
+                </label>
+                <label>In how many weeks
+                  <input name="weeks" type="number" inputmode="numeric" min="1" max="104" required />
+                </label>
+              </div>
+              <ul id="profile-errors" class="errors" role="alert"></ul>
+              <div class="actions">
+                <button type="submit">Save and calculate</button>
+                <button id="cancel-edit" type="button" class="secondary">Cancel</button>
+              </div>
+            </form>
+            <div id="plan" hidden></div>
+          </section>
+
+          <section id="meal-section" class="card" hidden>
+            <h2>2. Check a meal</h2>
+            <form id="meal-form" novalidate>
+              <div class="grid">
+                <label>Meal
+                  <select name="mealType">
+                    <option>Breakfast</option>
+                    <option>Lunch</option>
+                    <option>Dinner</option>
+                    <option>Snack</option>
+                  </select>
+                </label>
+              </div>
+              <p class="field-label">What did you eat?</p>
+              <ol id="food-rows"></ol>
+              <button id="add-food" type="button" class="secondary">+ Add another food</button>
+              <ul id="meal-errors" class="errors" role="alert"></ul>
+              <button type="submit">Check this meal</button>
+            </form>
+            <div id="verdict" hidden></div>
+          </section>
+
+          <template id="food-row-template">
+            <li class="food-row">
+              <img class="food-photo" alt="" hidden />
+              <span class="food-photo-placeholder" aria-hidden="true">🍽</span>
+              <label class="food-choice">Food
+                <select name="food" required></select>
               </label>
-            </div>
-            <p class="field-label">What did you eat?</p>
-            <ol id="food-rows"></ol>
-            <button id="add-food" type="button" class="secondary">+ Add another food</button>
-            <ul id="meal-errors" class="errors" role="alert"></ul>
-            <button type="submit">Check this meal</button>
-          </form>
-          <div id="verdict" hidden></div>
-        </section>
-
-        <template id="food-row-template">
-          <li class="food-row">
-            <img class="food-photo" alt="" hidden />
-            <span class="food-photo-placeholder" aria-hidden="true">🍽</span>
-            <label class="food-choice">Food
-              <select name="food" required></select>
-            </label>
-            <label class="food-grams">Amount (g)
-              <input name="grams" type="number" inputmode="numeric" min="1" max="3000" required />
-            </label>
-            <button type="button" class="remove-food secondary" aria-label="Remove this food">✕</button>
-            <div class="custom-field custom-name" hidden>
-              <label>Food name
-                <input name="customName" type="text" maxlength="60" placeholder="e.g. oatmeal" />
+              <label class="food-grams">Amount (g)
+                <input name="grams" type="number" inputmode="numeric" min="1" max="3000" required />
               </label>
-              <button type="button" class="search-food secondary">Search</button>
-            </div>
-            <div class="search-area" hidden>
-              <p class="search-status" role="status"></p>
-              <ul class="search-results"></ul>
-            </div>
-            <label class="custom-field custom-kcal" hidden>Calories per 100 g
-              <input name="customKcal" type="number" inputmode="numeric" min="1" max="900" />
-            </label>
-          </li>
-        </template>
+              <button type="button" class="remove-food secondary" aria-label="Remove this food">✕</button>
+              <div class="custom-field custom-name" hidden>
+                <label>Food name
+                  <input name="customName" type="text" maxlength="60" placeholder="e.g. oatmeal" />
+                </label>
+                <button type="button" class="search-food secondary">Search</button>
+              </div>
+              <div class="search-area" hidden>
+                <p class="search-status" role="status"></p>
+                <ul class="search-results"></ul>
+              </div>
+              <label class="custom-field custom-kcal" hidden>Calories per 100 g
+                <input name="customKcal" type="number" inputmode="numeric" min="1" max="900" />
+              </label>
+            </li>
+          </template>
 
-        <section id="today-section" class="card" hidden>
-          <h2>Today so far</h2>
-          <p id="today-empty">No meals logged today yet. Check a meal above to start.</p>
-          <ul id="today-list"></ul>
-          <p id="today-total"></p>
-          <button id="clear-today" type="button" class="secondary">Start today over</button>
-        </section>
+          <section id="today-section" class="card" hidden>
+            <h2>Today so far</h2>
+            <p id="today-empty">No meals logged today yet. Check a meal above to start.</p>
+            <ul id="today-list" class="logged-list"></ul>
+            <p id="today-total"></p>
+            <button id="clear-today" type="button" class="secondary">Start today over</button>
+          </section>
 
-        <section id="history-section" class="card" hidden>
-          <h2>Past days</h2>
-          <p id="history-empty">Nothing yet. Meals you check are kept here from tomorrow on.</p>
-          <ul id="history-list"></ul>
-        </section>
+          <section id="history-section" class="card" hidden>
+            <h2>Past days</h2>
+            <p id="history-empty">Nothing yet. Meals you check are kept here from tomorrow on.</p>
+            <ul id="history-list"></ul>
+          </section>
+        </div>
+
+        <div id="exercise-tab" role="tabpanel" aria-labelledby="tab-exercise" hidden>
+          <section class="card">
+            <h2>Log exercise</h2>
+            <p class="note">
+              Your daily food target already counts your usual activity level, so exercise logged here does not
+              change how much you can eat.
+            </p>
+            <form id="exercise-form" novalidate>
+              <div class="grid">
+                <label>Exercise
+                  <select name="exercise" required></select>
+                </label>
+                <label>Minutes
+                  <input name="minutes" type="number" inputmode="numeric" min="1" max="600" required />
+                </label>
+                <label class="custom-exercise" hidden>Exercise name
+                  <input name="customName" type="text" maxlength="40" placeholder="e.g. rowing on a lake" />
+                </label>
+                <label class="custom-exercise" hidden>How hard was it?
+                  <select name="intensity"></select>
+                </label>
+              </div>
+              <ul id="exercise-errors" class="errors" role="alert"></ul>
+              <button type="submit">Add exercise</button>
+            </form>
+            <p id="exercise-saved" class="saved-note" role="status" hidden></p>
+          </section>
+
+          <section class="card">
+            <h2>Today's exercise</h2>
+            <p id="exercise-empty">No exercise logged today yet.</p>
+            <ul id="exercise-list" class="logged-list"></ul>
+            <p id="exercise-total"></p>
+          </section>
+        </div>
 
         <button id="delete-profile" type="button" class="danger">Delete this profile</button>
       </div>

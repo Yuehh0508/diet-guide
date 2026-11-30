@@ -73,6 +73,15 @@ h1 {
   grid-column: 1 / -1;
 }
 
+/* Long option names (like some exercises) must not stretch a field past the card's edge. */
+.grid > label {
+  min-width: 0;
+}
+
+.grid select {
+  width: 100%;
+}
+
 @media (max-width: 420px) {
   .grid {
     grid-template-columns: 1fr;
@@ -294,6 +303,15 @@ button.secondary {
   color: var(--over);
 }
 
+.saved-note {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.saved-note[hidden] {
+  display: none;
+}
+
 .verdict .saved-note {
   margin-top: 12px;
   color: var(--good);
@@ -304,7 +322,7 @@ button.secondary {
   margin: 6px 0;
 }
 
-#today-list {
+.logged-list {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -312,7 +330,7 @@ button.secondary {
   gap: 8px;
 }
 
-#today-list li {
+.logged-list li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -321,7 +339,7 @@ button.secondary {
   border-bottom: 1px dashed var(--border);
 }
 
-#today-list .delete-meal {
+.logged-list .delete-entry {
   margin: 0;
   padding: 0;
   min-width: 44px;
@@ -716,4 +734,86 @@ button.danger {
   margin: 8px 0 0;
   padding-left: 32px;
   color: var(--muted);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.tabs[hidden] {
+  display: none;
+}
+
+.tabs button {
+  margin: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.custom-exercise[hidden] {
+  display: none;
+}
+
+.note {
+  margin-top: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  text-align: center;
+}
+
+.overview[hidden] {
+  display: none;
+}
+
+.overview div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overview strong {
+  font-size: 1.3rem;
+}
+
+.overview span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.overview .overview-left strong {
+  color: var(--accent);
+}
+
+.overview .overview-left.is-over strong {
+  color: var(--over);
+}
+
+@media (max-width: 420px) {
+  .overview {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 12px;
+  }
 }
