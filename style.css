@@ -142,59 +142,120 @@ button.secondary {
   display: none;
 }
 
+#plan {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+}
+
+#plan[hidden] {
+  display: none;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 16px;
+  gap: 10px;
   text-align: center;
 }
 
 .stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 4px;
+  border-radius: 10px;
+  padding: 14px 6px;
 }
 
 .stat strong {
-  display: block;
-  font-size: 1.3rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
 }
 
 .stat span {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.3;
   color: var(--muted);
+}
+
+/* The number to eat per day is the one people come back for, so it stands out. */
+.stat.target {
+  border: 2px solid var(--accent);
+  background: var(--bg);
 }
 
 .stat.target strong {
   color: var(--accent);
+  font-size: 1.8rem;
 }
 
 .plan-explainer {
-  margin-top: 12px;
   color: var(--muted);
   font-size: 0.95rem;
+  line-height: 1.6;
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 0 14px;
 }
 
 .plan-explainer summary {
   cursor: pointer;
   color: var(--accent);
   font-weight: 600;
-  padding: 10px 0;
+  padding: 12px 0;
 }
 
 .plan-explainer ol {
-  margin: 4px 0 0;
-  padding-left: 20px;
+  margin: 0;
+  padding: 0 0 14px 20px;
   display: grid;
-  gap: 6px;
+  gap: 10px;
+}
+
+.plan-explainer strong {
+  color: var(--text);
 }
 
 .warning {
-  margin-top: 12px;
-  padding: 10px 12px;
+  margin: 0;
+  padding: 12px 14px;
   border-left: 4px solid var(--caution);
+  border-radius: 0 8px 8px 0;
   background: var(--bg);
+  line-height: 1.5;
+}
+
+/* On a phone three boxes side by side squeeze the labels onto several lines, so each number gets its own row. */
+@media (max-width: 420px) {
+  .stats {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .stat {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+  }
+
+  .stat span {
+    font-size: 0.95rem;
+  }
+
+  .stat strong {
+    font-size: 1.3rem;
+  }
+
+  .stat.target strong {
+    font-size: 1.6rem;
+  }
 }
 
 .verdict {
@@ -233,12 +294,38 @@ button.secondary {
   color: var(--over);
 }
 
+.verdict .saved-note {
+  margin-top: 12px;
+  color: var(--good);
+  font-weight: 600;
+}
+
 .verdict p {
   margin: 6px 0;
 }
 
 #today-list {
-  padding-left: 20px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+#today-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+#today-list .delete-meal {
+  margin: 0;
+  padding: 0;
+  min-width: 44px;
+  flex-shrink: 0;
 }
 
 .profile-bar {
@@ -582,4 +669,51 @@ button.danger {
   flex-shrink: 0;
   object-fit: cover;
   border-radius: 8px;
+}
+
+#history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+#history-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+#history-list summary::before {
+  content: "▸";
+  color: var(--muted);
+}
+
+#history-list details[open] summary::before {
+  content: "▾";
+}
+
+#history-list summary span:first-of-type {
+  flex: 1;
+}
+
+#history-list summary::-webkit-details-marker {
+  display: none;
+}
+
+#history-list .kcal {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#history-list ul {
+  margin: 8px 0 0;
+  padding-left: 32px;
+  color: var(--muted);
 }

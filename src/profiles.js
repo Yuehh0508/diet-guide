@@ -81,6 +81,29 @@ export function saveTodaysMeals(profileId, meals) {
   saveJson(mealsKey(profileId, today()), meals);
 }
 
+/** Removes one of today's meals by its position in the list. */
+export function deleteTodaysMeal(profileId, index) {
+  saveTodaysMeals(
+    profileId,
+    todaysMeals(profileId).filter((_, i) => i !== index),
+  );
+}
+
+/** Every earlier day with logged meals for a profile, newest first, as { date, meals }. Read only. */
+export function pastMealDays(profileId) {
+  const prefix = mealsKey(profileId, "");
+  let keys;
+  try {
+    keys = Object.keys(localStorage).filter((key) => key.startsWith(prefix));
+  } catch {
+    return [];
+  }
+  return keys
+    .map((key) => ({ date: key.slice(prefix.length), meals: loadJson(key, []) }))
+    .filter((day) => day.date !== today() && Array.isArray(day.meals) && day.meals.length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 /**
  * Earlier versions kept a single goal and one meal log per day. Turn that data into
  * the first profile so nobody loses what they entered.

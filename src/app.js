@@ -4,9 +4,11 @@ import { FOODS, findFood } from "./foods.js";
 import {
   createProfile,
   deleteProfile,
+  deleteTodaysMeal,
   findProfile,
   loadProfiles,
   migrateSingleGoal,
+  pastMealDays,
   saveTodaysMeals,
   todaysMeals,
   updateProfile,
@@ -151,6 +153,7 @@ function startNewProfile() {
   planBox.hidden = true;
   document.getElementById("meal-section").hidden = true;
   document.getElementById("today-section").hidden = true;
+  document.getElementById("history-section").hidden = true;
   showGoalForm();
   profileForm.elements.name.focus();
 }
@@ -201,11 +204,12 @@ function renderPlan() {
       <div class="stat"><strong>−${plan.deficit}</strong><span>daily deficit needed</span></div>
       <div class="stat target"><strong>${plan.target}</strong><span>kcal to eat per day</span></div>
     </div>
-    ${planExplanation(currentProfile.goal)}
-    ${warnings}`;
+    ${warnings}
+    ${planExplanation(currentProfile.goal)}`;
   planBox.hidden = false;
   document.getElementById("meal-section").hidden = false;
   document.getElementById("today-section").hidden = false;
+  document.getElementById("history-section").hidden = false;
   renderToday();
 }
 
@@ -221,11 +225,46 @@ function renderToday() {
   document.getElementById("today-empty").hidden = meals.length > 0;
   document.getElementById("clear-today").hidden = meals.length === 0;
   document.getElementById("today-list").innerHTML = meals
-    .map((m) => `<li>${escapeHtml(m.mealType)}: ${describeMealFoods(m)}, ${m.kcal} kcal</li>`)
+    .map(
+      (m, index) => `
+        <li>
+          <span>${escapeHtml(m.mealType)}: ${describeMealFoods(m)}, ${m.kcal} kcal</span>
+          <button type="button" class="delete-meal secondary" data-index="${index}"
+            aria-label="Delete this meal">✕</button>
+        </li>`,
+    )
     .join("");
   document.getElementById("today-total").textContent = meals.length
     ? `Eaten ${eaten} of ${plan.target} kcal. ${Math.max(plan.target - eaten, 0)} kcal left.`
     : "";
+  renderHistory();
+}
+
+function formatDay(date) {
+  // Noon avoids the date shifting across time zones when the YYYY-MM-DD string is parsed.
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+// Earlier days show what was eaten and the total only: the target on those days was not saved,
+// so judging them against today's target could be wrong if the goal has changed since.
+function renderHistory() {
+  const days = pastMealDays(currentProfile.id);
+  document.getElementById("history-empty").hidden = days.length > 0;
+  document.getElementById("history-list").innerHTML = days
+    .map((day) => {
+      const total = day.meals.reduce((sum, meal) => sum + meal.kcal, 0);
+      const meals = day.meals
+        .map((m) => `<li>${escapeHtml(m.mealType)}: ${describeMealFoods(m)}, ${m.kcal} kcal</li>`)
+        .join("");
+      return `
+        <li>
+          <details>
+            <summary><span>${formatDay(day.date)}</span><span class="kcal">${total} kcal</span></summary>
+            <ul>${meals}</ul>
+          </details>
+        </li>`;
+    })
+    .join("");
 }
 
 function renderSuggestions({ heading, options }) {
@@ -475,6 +514,7 @@ mealForm.addEventListener("submit", (event) => {
       <h3>${VERDICT_TITLES[result.verdict]}</h3>
       ${result.advice.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
       ${renderSuggestions(suggestions)}
+      <p class="saved-note">✓ Saved to today. The form is cleared for your next meal.</p>
     </div>`;
   verdictBox.hidden = false;
 
@@ -482,7 +522,22 @@ mealForm.addEventListener("submit", (event) => {
   meals.push({ mealType, items: loggedItems, kcal: result.kcal });
   saveTodaysMeals(currentProfile.id, meals);
   renderToday();
+  // A logged meal leaves the form, so pressing the button again cannot save the same meal twice.
+  resetMealForm();
 });
+document.getElementById("today-list").addEventListener("click", (event) => {
+  const button = event.target.closest(".delete-meal");
+  if (!button) return;
+  const index = Number(button.dataset.index);
+  // The visible text is used so food names show as typed, not as escaped HTML.
+  const mealText = button.closest("li").querySelector("span").textContent;
+  if (!confirm(`Delete this meal?\n${mealText}`)) return;
+  deleteTodaysMeal(currentProfile.id, index);
+  // The last verdict counted this meal in "what's left today", so it may no longer be right.
+  verdictBox.hidden = true;
+  renderToday();
+});
+
 document.getElementById("clear-today").addEventListener("click", () => {
   if (!confirm("Remove all of today's meals?")) return;
   saveTodaysMeals(currentProfile.id, []);
