@@ -128,3 +128,28 @@ export function judgeMeal({ items, dailyTarget, eatenSoFar }) {
 export function dayOverview({ target, eaten, burned }) {
   return { target, eaten, burned, left: Math.max(target - eaten, 0), over: Math.max(eaten - target, 0) };
 }
+
+function roundTenth(kg) {
+  return Math.round(kg * 10) / 10;
+}
+
+/**
+ * Weight progress toward the goal. The goal's body weight is the starting point, and the latest
+ * logged weight (entries oldest first) is where the user is now.
+ */
+export function progressSummary({ startKg, targetLossKg, entries }) {
+  const latestKg = entries.length ? entries[entries.length - 1].kg : startKg;
+  const goalKg = roundTenth(startKg - targetLossKg);
+  return {
+    startKg,
+    latestKg,
+    goalKg,
+    lostKg: roundTenth(startKg - latestKg),
+    leftKg: roundTenth(Math.max(latestKg - goalKg, 0)),
+    reached: latestKg <= goalKg,
+  };
+}
+
+export function validateWeight(kg) {
+  return kg >= 35 && kg <= 300 ? [] : ["Weight must be between 35 and 300 kg."];
+}

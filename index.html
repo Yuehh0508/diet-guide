@@ -49,6 +49,9 @@
           <button id="tab-exercise" type="button" role="tab" aria-selected="false" aria-controls="exercise-tab">
             Exercise
           </button>
+          <button id="tab-progress" type="button" role="tab" aria-selected="false" aria-controls="progress-tab">
+            Progress
+          </button>
         </div>
 
         <div id="diet-tab" role="tabpanel" aria-labelledby="tab-diet">
@@ -195,6 +198,40 @@
             <p id="exercise-empty">No exercise logged today yet.</p>
             <ul id="exercise-list" class="logged-list"></ul>
             <p id="exercise-total"></p>
+          </section>
+        </div>
+
+        <div id="progress-tab" role="tabpanel" aria-labelledby="tab-progress" hidden>
+          <section class="card">
+            <h2>Log your weight</h2>
+            <p class="note">
+              Weigh yourself at the same time of day for the fairest comparison. Logging a weight does not change your
+              daily calorie target; use "Edit my goal" for that.
+            </p>
+            <form id="weight-form" novalidate>
+              <div class="grid">
+                <label>Today's weight (kg)
+                  <input name="kg" type="number" inputmode="decimal" min="35" max="300" step="0.1" required />
+                </label>
+              </div>
+              <ul id="weight-errors" class="errors" role="alert"></ul>
+              <button type="submit">Save weight</button>
+            </form>
+            <p id="weight-saved" class="saved-note" role="status" hidden></p>
+          </section>
+
+          <section class="card">
+            <h2>Your progress</h2>
+            <div class="stats">
+              <div class="stat"><strong id="progress-start"></strong><span>starting kg</span></div>
+              <div class="stat"><strong id="progress-latest"></strong><span>latest kg</span></div>
+              <div class="stat target"><strong id="progress-lost"></strong><span>kg lost</span></div>
+            </div>
+            <p id="progress-message"></p>
+            <div id="weight-chart"></div>
+            <h3>All entries</h3>
+            <p id="weights-empty">No weights logged yet.</p>
+            <ul id="weight-list" class="logged-list"></ul>
           </section>
         </div>
 

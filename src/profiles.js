@@ -35,6 +35,11 @@ function mealsKey(profileId, date) {
   return `dietGuide.profile.${profileId}.meals.${date}`;
 }
 
+// One list of { date, kg } per profile, oldest first.
+function weightsKey(profileId) {
+  return `dietGuide.profile.${profileId}.weights`;
+}
+
 // Exercise lives under its own key, so meal history and the calorie math never see it.
 function exerciseKey(profileId, date) {
   return `dietGuide.profile.${profileId}.exercise.${date}`;
@@ -62,7 +67,7 @@ export function updateProfile(id, changes) {
   );
 }
 
-/** Removes a profile and every meal and exercise logged under it. */
+/** Removes a profile and every meal, exercise, and weight logged under it. */
 export function deleteProfile(id) {
   saveJson(
     PROFILES_KEY,
@@ -107,6 +112,26 @@ export function deleteTodaysExercise(profileId, index) {
   saveTodaysExercise(
     profileId,
     todaysExercise(profileId).filter((_, i) => i !== index),
+  );
+}
+
+export function weightLog(profileId) {
+  return loadJson(weightsKey(profileId), []);
+}
+
+/** Saves a weight for a date (today by default); a second entry on the same date replaces the first. */
+export function logWeight(profileId, kg, date = today()) {
+  const others = weightLog(profileId).filter((entry) => entry.date !== date);
+  saveJson(
+    weightsKey(profileId),
+    [...others, { date, kg }].sort((a, b) => a.date.localeCompare(b.date)),
+  );
+}
+
+export function deleteWeight(profileId, date) {
+  saveJson(
+    weightsKey(profileId),
+    weightLog(profileId).filter((entry) => entry.date !== date),
   );
 }
 

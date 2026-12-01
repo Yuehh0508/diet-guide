@@ -1,4 +1,13 @@
-import { ACTIVITY_LEVELS, KCAL_PER_KG_FAT, dailyPlan, dayOverview, judgeMeal, validateGoal } from "./calculator.js";
+import {
+  ACTIVITY_LEVELS,
+  KCAL_PER_KG_FAT,
+  dailyPlan,
+  dayOverview,
+  judgeMeal,
+  progressSummary,
+  validateGoal,
+  validateWeight,
+} from "./calculator.js";
 import {
   EXERCISES,
   INTENSITIES,
@@ -14,8 +23,10 @@ import {
   deleteProfile,
   deleteTodaysExercise,
   deleteTodaysMeal,
+  deleteWeight,
   findProfile,
   loadProfiles,
+  logWeight,
   migrateSingleGoal,
   pastMealDays,
   saveTodaysExercise,
@@ -23,6 +34,7 @@ import {
   todaysExercise,
   todaysMeals,
   updateProfile,
+  weightLog,
 } from "./profiles.js";
 import { mealTypeForHour, suggestAlternatives } from "./suggestions.js";
 
@@ -45,6 +57,7 @@ const profileTitle = document.getElementById("profile-title");
 const profileHeading = document.getElementById("profile-heading");
 const renameForm = document.getElementById("rename-form");
 const exerciseForm = document.getElementById("exercise-form");
+const weightForm = document.getElementById("weight-form");
 
 // The profile on screen, or null while a new one is being created.
 let currentProfile = null;
@@ -155,6 +168,9 @@ function resetProfileScreen() {
   exerciseForm.reset();
   showCustomExerciseFields();
   showErrors("exercise-errors", []);
+  weightForm.reset();
+  showErrors("weight-errors", []);
+  document.getElementById("weight-saved").hidden = true;
   document.getElementById("exercise-saved").hidden = true;
   renameForm.hidden = true;
   profileHeading.hidden = false;
@@ -180,6 +196,7 @@ function openProfile(id) {
   renderPlan();
   showGoalSummary(profile.goal);
   renderExercise();
+  renderProgress();
   document.getElementById("profile-tabs").hidden = false;
   showTab("diet");
 }
@@ -317,7 +334,7 @@ function renderHistory() {
 // ---- Diet and exercise tabs ----
 
 function showTab(name) {
-  for (const tab of ["diet", "exercise"]) {
+  for (const tab of ["diet", "exercise", "progress"]) {
     const selected = tab === name;
     document.getElementById(`tab-${tab}`).setAttribute("aria-selected", String(selected));
     document.getElementById(`${tab}-tab`).hidden = !selected;
@@ -339,6 +356,61 @@ function renderOverview() {
   document.getElementById("overview-left-label").textContent = day.over ? "over target" : "left to eat";
   document.querySelector(".overview-left").classList.toggle("is-over", day.over > 0);
   document.getElementById("overview").hidden = false;
+}
+
+/** A small line chart of logged weights, with the goal weight as a dashed line. */
+function weightChart(entries, goalKg) {
+  if (entries.length < 2) return "";
+  const width = 300;
+  const height = 120;
+  const pad = 10;
+  const values = [...entries.map((entry) => entry.kg), goalKg];
+  const low = Math.min(...values) - 0.5;
+  const high = Math.max(...values) + 0.5;
+  const x = (i) => pad + (i * (width - 2 * pad)) / (entries.length - 1);
+  const y = (kg) => pad + ((high - kg) * (height - 2 * pad)) / (high - low);
+  const points = entries.map((entry, i) => `${x(i).toFixed(1)},${y(entry.kg).toFixed(1)}`).join(" ");
+  const dots = entries
+    .map((entry, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(entry.kg).toFixed(1)}" r="3"></circle>`)
+    .join("");
+  return `
+    <svg viewBox="0 0 ${width} ${height}" role="img"
+      aria-label="Weight from ${entries[0].kg} kg to ${entries[entries.length - 1].kg} kg; goal ${goalKg} kg">
+      <line class="goal-line" x1="${pad}" x2="${width - pad}" y1="${y(goalKg).toFixed(1)}" y2="${y(goalKg).toFixed(1)}"></line>
+      <text class="goal-label" x="${width - pad}" y="${(y(goalKg) - 4).toFixed(1)}" text-anchor="end">goal ${goalKg} kg</text>
+      <polyline points="${points}"></polyline>
+      ${dots}
+    </svg>`;
+}
+
+function renderProgress() {
+  const entries = weightLog(currentProfile.id);
+  const summary = progressSummary({
+    startKg: currentProfile.goal.weightKg,
+    targetLossKg: currentProfile.goal.targetLossKg,
+    entries,
+  });
+  document.getElementById("progress-start").textContent = summary.startKg;
+  document.getElementById("progress-latest").textContent = summary.latestKg;
+  document.getElementById("progress-lost").textContent = summary.lostKg;
+  let message = `Your goal is ${summary.goalKg} kg.`;
+  if (summary.reached) message = `You reached your goal of ${summary.goalKg} kg. Well done!`;
+  else if (entries.length) message += ` ${summary.leftKg} kg to go.`;
+  else message += " Log your weight to start tracking.";
+  document.getElementById("progress-message").textContent = message;
+  document.getElementById("weight-chart").innerHTML = weightChart(entries, summary.goalKg);
+  document.getElementById("weights-empty").hidden = entries.length > 0;
+  document.getElementById("weight-list").innerHTML = [...entries]
+    .reverse()
+    .map(
+      (entry) => `
+        <li>
+          <span>${formatDay(entry.date)}: ${entry.kg} kg</span>
+          <button type="button" class="delete-entry secondary" data-date="${escapeHtml(entry.date)}"
+            aria-label="Delete this weight">✕</button>
+        </li>`,
+    )
+    .join("");
 }
 
 function renderExercise() {
@@ -634,6 +706,31 @@ document.getElementById("today-list").addEventListener("click", (event) => {
 
 document.getElementById("tab-diet").addEventListener("click", () => showTab("diet"));
 document.getElementById("tab-exercise").addEventListener("click", () => showTab("exercise"));
+document.getElementById("tab-progress").addEventListener("click", () => showTab("progress"));
+
+weightForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const kg = Math.round(Number(weightForm.kg.value) * 10) / 10;
+  const problems = validateWeight(kg);
+  showErrors("weight-errors", problems);
+  if (problems.length) return;
+  logWeight(currentProfile.id, kg);
+  const saved = document.getElementById("weight-saved");
+  saved.textContent = `✓ Saved ${kg} kg for today.`;
+  saved.hidden = false;
+  weightForm.reset();
+  renderProgress();
+});
+
+document.getElementById("weight-list").addEventListener("click", (event) => {
+  const button = event.target.closest(".delete-entry");
+  if (!button) return;
+  const entryText = button.closest("li").querySelector("span").textContent;
+  if (!confirm(`Delete this weight?\n${entryText}`)) return;
+  deleteWeight(currentProfile.id, button.dataset.date);
+  document.getElementById("weight-saved").hidden = true;
+  renderProgress();
+});
 
 exerciseForm.addEventListener("submit", (event) => {
   event.preventDefault();

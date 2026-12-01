@@ -738,7 +738,7 @@ button.danger {
 
 .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin-top: 16px;
   padding: 4px;
@@ -816,4 +816,36 @@ button.danger {
     grid-template-columns: repeat(2, 1fr);
     row-gap: 12px;
   }
+}
+
+#weight-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0 16px;
+}
+
+#weight-chart polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+#weight-chart circle {
+  fill: var(--accent);
+}
+
+#weight-chart .goal-line {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+
+#weight-chart .goal-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+#progress-message {
+  margin-top: 12px;
 }
