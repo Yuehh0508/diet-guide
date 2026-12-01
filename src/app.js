@@ -554,7 +554,14 @@ const foodRowTemplate = document.getElementById("food-row-template");
 
 const FOOD_OPTIONS =
   '<option value="">Choose a food…</option>' +
-  FOODS.map((food) => `<option>${escapeHtml(food.name)}</option>`).join("") +
+  [...new Set(FOODS.map((food) => food.group))]
+    .map((group) => {
+      const options = FOODS.filter((food) => food.group === group)
+        .map((food) => `<option>${escapeHtml(food.name)}</option>`)
+        .join("");
+      return `<optgroup label="${escapeHtml(group)}">${options}</optgroup>`;
+    })
+    .join("") +
   `<option value="${OTHER_FOOD}">Something else…</option>`;
 
 function updateRemoveButtons() {

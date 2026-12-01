@@ -501,6 +501,11 @@ button.danger {
   font-size: 0.9rem;
 }
 
+.field-label small {
+  display: block;
+  font-size: 0.8rem;
+}
+
 .field-label {
   margin: 16px 0 6px;
   font-size: 0.9rem;
