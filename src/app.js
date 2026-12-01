@@ -30,6 +30,7 @@ import {
   logWeight,
   migrateSingleGoal,
   pastMealDays,
+  replaceTodaysMeal,
   saveTodaysExercise,
   saveTodaysMeals,
   todaysExercise,
@@ -37,6 +38,7 @@ import {
   updateProfile,
   weightLog,
 } from "./profiles.js";
+import { mealItemsForEditing } from "./meals.js";
 import { mealTypeForHour, suggestAlternatives } from "./suggestions.js";
 import {
   cmToFeetInches,
@@ -381,6 +383,8 @@ function renderToday() {
       (m, index) => `
         <li>
           <span>${escapeHtml(m.mealType)}: ${describeMealFoods(m)}, ${m.kcal} kcal</span>
+          <button type="button" class="edit-entry secondary" data-index="${index}"
+            aria-label="Edit this meal">✎</button>
           <button type="button" class="delete-entry secondary" data-index="${index}"
             aria-label="Delete this meal">✕</button>
         </li>`,
@@ -669,11 +673,44 @@ function addFoodRow() {
   return row;
 }
 
+// The position in today's list of the meal being edited, or null when logging a new meal.
+let editingMealIndex = null;
+
 function resetMealForm() {
+  editingMealIndex = null;
+  document.getElementById("editing-note").hidden = true;
+  document.getElementById("meal-submit").textContent = "Check this meal";
   mealForm.reset();
   mealForm.mealType.value = mealTypeForHour(new Date().getHours());
   foodRows.replaceChildren();
   addFoodRow();
+}
+
+/** Loads one of today's meals back into the form, so saving replaces it instead of adding a new one. */
+function startEditingMeal(index, mealText) {
+  const meal = todaysMeals(currentProfile.id)[index];
+  if (!meal) return;
+  resetMealForm();
+  editingMealIndex = index;
+  mealForm.mealType.value = meal.mealType;
+  foodRows.replaceChildren();
+  for (const item of mealItemsForEditing(meal)) {
+    const row = addFoodRow();
+    const select = row.querySelector("select");
+    select.value = item.builtIn ? item.name : OTHER_FOOD;
+    select.dispatchEvent(new Event("change"));
+    if (!item.builtIn) {
+      row.querySelector('[name="customName"]').value = item.name;
+      row.querySelector('[name="customKcal"]').value = item.kcalPer100g ?? "";
+    }
+    row.querySelector('[name="grams"]').value = item.grams;
+  }
+  document.getElementById("editing-text").textContent = `Editing: ${mealText}`;
+  document.getElementById("editing-note").hidden = false;
+  document.getElementById("meal-submit").textContent = "Save changes";
+  showErrors("meal-errors", []);
+  verdictBox.hidden = true;
+  mealForm.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /** Reads every food row into { food, grams } items, plus any problems to show the user. */
@@ -778,8 +815,10 @@ mealForm.addEventListener("submit", (event) => {
   if (problems.length) return;
 
   const mealType = mealForm.mealType.value;
+  const editing = editingMealIndex !== null;
   const meals = todaysMeals(currentProfile.id);
-  const eatenSoFar = meals.reduce((sum, meal) => sum + meal.kcal, 0);
+  // When editing, the meal's old version must not count toward what was already eaten.
+  const eatenSoFar = meals.reduce((sum, meal, i) => (i === editingMealIndex ? sum : sum + meal.kcal), 0);
   const { goalType } = currentProfile.goal;
   const result = judgeMeal({ items, dailyTarget: plan.target, eatenSoFar, goalType });
   const suggestions = suggestAlternatives({
@@ -793,7 +832,7 @@ mealForm.addEventListener("submit", (event) => {
 
   verdictBox.innerHTML = `
     <div class="verdict ${result.verdict}">
-      <p class="saved-note">✓ Saved to today's meals.</p>
+      <p class="saved-note">${editing ? "✓ Changes saved." : "✓ Saved to today's meals."}</p>
       <h3>${VERDICT_TITLES[result.verdict]}</h3>
       ${result.advice.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
       ${renderSuggestions(suggestions)}
@@ -802,21 +841,26 @@ mealForm.addEventListener("submit", (event) => {
   // On a phone the result could be off-screen; bring it into view.
   verdictBox.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const loggedItems = items.map(({ food, grams }) => ({ name: food.name, grams }));
-  meals.push({ mealType, items: loggedItems, kcal: result.kcal });
-  saveTodaysMeals(currentProfile.id, meals);
+  // Calories per 100 g are kept so a typed-in food can be edited later without re-entering them.
+  const loggedItems = items.map(({ food, grams }) => ({ name: food.name, grams, kcalPer100g: food.kcalPer100g }));
+  const meal = { mealType, items: loggedItems, kcal: result.kcal };
+  if (editing) replaceTodaysMeal(currentProfile.id, editingMealIndex, meal);
+  else saveTodaysMeals(currentProfile.id, [...meals, meal]);
   renderToday();
   // A logged meal leaves the form, so pressing the button again cannot save the same meal twice.
   resetMealForm();
 });
 document.getElementById("today-list").addEventListener("click", (event) => {
-  const button = event.target.closest(".delete-entry");
+  const button = event.target.closest(".edit-entry, .delete-entry");
   if (!button) return;
   const index = Number(button.dataset.index);
   // The visible text is used so food names show as typed, not as escaped HTML.
   const mealText = button.closest("li").querySelector("span").textContent;
+  if (button.classList.contains("edit-entry")) return startEditingMeal(index, mealText);
   if (!confirm(`Delete this meal?\n${mealText}`)) return;
   deleteTodaysMeal(currentProfile.id, index);
+  // Positions in the list shift after a delete, so any edit in progress is dropped.
+  if (editingMealIndex !== null) resetMealForm();
   // The last verdict counted this meal in "what's left today", so it may no longer be right.
   verdictBox.hidden = true;
   renderToday();
@@ -886,10 +930,13 @@ document.getElementById("exercise-list").addEventListener("click", (event) => {
   renderExercise();
 });
 
+document.getElementById("cancel-meal-edit").addEventListener("click", resetMealForm);
+
 document.getElementById("clear-today").addEventListener("click", () => {
   if (!confirm("Remove all of today's meals?")) return;
   saveTodaysMeals(currentProfile.id, []);
   verdictBox.hidden = true;
+  resetMealForm();
   renderToday();
 });
 

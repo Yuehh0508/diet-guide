@@ -101,6 +101,14 @@ export function saveTodaysMeals(profileId, meals) {
   saveJson(mealsKey(profileId, today()), meals);
 }
 
+/** Puts an edited meal in place of the one at that position in today's list. */
+export function replaceTodaysMeal(profileId, index, meal) {
+  saveTodaysMeals(
+    profileId,
+    todaysMeals(profileId).map((existing, i) => (i === index ? meal : existing)),
+  );
+}
+
 /** Removes one of today's meals by its position in the list. */
 export function deleteTodaysMeal(profileId, index) {
   saveTodaysMeals(

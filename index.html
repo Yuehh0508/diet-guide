@@ -127,6 +127,10 @@
             <h2>2. Check a meal</h2>
             <div id="verdict" hidden></div>
             <form id="meal-form" novalidate>
+              <div id="editing-note" class="editing-note" hidden>
+                <span id="editing-text"></span>
+                <button id="cancel-meal-edit" type="button" class="secondary">Cancel editing</button>
+              </div>
               <div class="grid">
                 <label>Meal
                   <select name="mealType">
@@ -142,7 +146,7 @@
               <ol id="food-rows"></ol>
               <button id="add-food" type="button" class="secondary">+ Add another food</button>
               <ul id="meal-errors" class="errors" role="alert"></ul>
-              <button type="submit">Check this meal</button>
+              <button id="meal-submit" type="submit">Check this meal</button>
             </form>
             </section>
 
