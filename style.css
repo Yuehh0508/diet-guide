@@ -4,6 +4,8 @@
   --text: #1f2a24;
   --muted: #5d6b63;
   --accent: #2f7d4f;
+  /* Text on an accent background: white on the dark green, near-black on the light green of dark mode. */
+  --on-accent: #ffffff;
   --good: #2f7d4f;
   --caution: #a86a00;
   --over: #b3261e;
@@ -17,6 +19,7 @@
     --text: #e8eee9;
     --muted: #a3b1a8;
     --accent: #5fbf85;
+    --on-accent: #0f1a13;
     --good: #5fbf85;
     --caution: #e0a840;
     --over: #f2827a;
@@ -116,7 +119,7 @@ button {
   border: none;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   cursor: pointer;
 }
 
@@ -759,7 +762,7 @@ button.danger {
 
 .tabs button[aria-selected="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .metric-only[hidden],
