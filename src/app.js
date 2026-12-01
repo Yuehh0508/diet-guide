@@ -37,6 +37,16 @@ import {
   weightLog,
 } from "./profiles.js";
 import { mealTypeForHour, suggestAlternatives } from "./suggestions.js";
+import {
+  cmToFeetInches,
+  feetInchesToCm,
+  formatHeight,
+  formatWeight,
+  fromKg,
+  isUs,
+  toKg,
+  weightUnit,
+} from "./units.js";
 
 const OTHER_FOOD = "__other__";
 const OTHER_EXERCISE = "__other__";
@@ -103,26 +113,59 @@ function showCustomExerciseFields() {
   exerciseForm.querySelectorAll(".custom-exercise").forEach((field) => (field.hidden = !isOther));
 }
 
+// The units the goal form's fields are currently written in, so switching units can convert them.
+let formUnits = "metric";
+
+/** Shows the right height fields and unit labels for metric or U.S. units. */
+function showUnits(units) {
+  profileForm.querySelectorAll(".metric-only").forEach((field) => (field.hidden = isUs(units)));
+  profileForm.querySelectorAll(".us-only").forEach((field) => (field.hidden = !isUs(units)));
+  document.querySelectorAll(".weight-unit").forEach((label) => (label.textContent = weightUnit(units)));
+}
+
+/** Reads the goal form, converting what was typed in the form's units to kg and cm. */
 function readGoal() {
   const data = new FormData(profileForm);
+  const number = (field) => Number(data.get(field));
   return {
+    units: formUnits,
     sex: data.get("sex"),
-    age: Number(data.get("age")),
-    heightCm: Number(data.get("heightCm")),
-    weightKg: Number(data.get("weightKg")),
+    age: number("age"),
+    heightCm: isUs(formUnits) ? feetInchesToCm(number("heightFt"), number("heightIn")) : number("heightCm"),
+    weightKg: toKg(number("weight"), formUnits),
     activity: data.get("activity"),
-    targetLossKg: Number(data.get("targetLossKg")),
-    weeks: Number(data.get("weeks")),
+    targetLossKg: toKg(number("targetLoss"), formUnits),
+    weeks: number("weeks"),
   };
 }
 
+/** Writes height and weights into the form in the given units; empty values stay empty. */
+function fillMeasurements({ heightCm, weightKg, targetLossKg }, units) {
+  const show = (value, convert) => (value > 0 ? convert(value) : "");
+  const { feet, inches } = cmToFeetInches(heightCm || 0);
+  profileForm.elements.heightCm.value = show(heightCm, (cm) => Math.round(cm * 10) / 10);
+  profileForm.elements.heightFt.value = heightCm > 0 ? feet : "";
+  profileForm.elements.heightIn.value = heightCm > 0 ? inches : "";
+  profileForm.elements.weight.value = show(weightKg, (kg) => fromKg(kg, units));
+  profileForm.elements.targetLoss.value = show(targetLossKg, (kg) => fromKg(kg, units));
+}
+
+function setFormUnits(units) {
+  formUnits = units;
+  profileForm.elements.units.value = units;
+  showUnits(units);
+}
+
 function fillProfileForm(profile) {
+  const { goal } = profile;
   profileForm.elements.name.value = profile.name;
-  for (const [field, value] of Object.entries(profile.goal)) profileForm.elements[field].value = value;
+  setFormUnits(goal.units ?? "metric");
+  for (const field of ["sex", "age", "activity", "weeks"]) profileForm.elements[field].value = goal[field];
+  fillMeasurements(goal, formUnits);
 }
 
 function goalDescription(goal) {
-  return `Lose ${goal.targetLossKg} kg in ${goal.weeks} weeks`;
+  return `Lose ${formatWeight(goal.targetLossKg, goal.units)} in ${goal.weeks} weeks`;
 }
 
 // ---- Home screen ----
@@ -164,6 +207,7 @@ function showRenameForm(editing) {
 
 function resetProfileScreen() {
   profileForm.reset();
+  setFormUnits("metric");
   resetMealForm();
   exerciseForm.reset();
   showCustomExerciseFields();
@@ -225,7 +269,8 @@ function startNewProfile() {
 function showGoalSummary(goal) {
   const activity = ACTIVITY_LEVELS[goal.activity].label.toLowerCase();
   document.getElementById("goal-summary-text").textContent =
-    `${goalDescription(goal)}. ${goal.heightCm} cm, ${goal.weightKg} kg, age ${goal.age}, ${activity}.`;
+    `${goalDescription(goal)}. ${formatHeight(goal.heightCm, goal.units)}, ${formatWeight(goal.weightKg, goal.units)}, ` +
+    `age ${goal.age}, ${activity}.`;
   goalSummary.hidden = false;
   profileForm.hidden = true;
 }
@@ -233,6 +278,18 @@ function showGoalSummary(goal) {
 function showGoalForm() {
   goalSummary.hidden = true;
   profileForm.hidden = false;
+}
+
+// Pounds get their own round figure (about 3,500 kcal per lb), so that line shows "≈" rather than "=".
+function deficitStep(goal) {
+  const perKg = KCAL_PER_KG_FAT.toLocaleString("en-US");
+  const days = `(${goal.weeks} weeks × 7 days)`;
+  if (isUs(goal.units)) {
+    return `Losing 1 lb of body fat takes about 3,500 kcal. ${formatWeight(goal.targetLossKg, "us")} × 3,500 ÷ ${days}
+      ≈ <strong>${plan.deficit} kcal</strong> less per day.`;
+  }
+  return `Losing 1 kg of body fat takes about ${perKg} kcal. ${formatWeight(goal.targetLossKg, "metric")} × ${perKg} ÷ ${days}
+    = <strong>${plan.deficit} kcal</strong> less per day.`;
 }
 
 /** Walks through the calculation with the user's own numbers, so the target is not a mystery. */
@@ -251,9 +308,7 @@ function planExplanation(goal) {
           height, and weight (the Mifflin-St Jeor formula).</li>
         <li>Your activity level (${escapeHtml(activity.label.toLowerCase())}) multiplies that by ${activity.factor}:
           about <strong>${plan.maintenance} kcal</strong> a day keeps your weight the same.</li>
-        <li>Losing 1 kg of body fat takes about ${KCAL_PER_KG_FAT.toLocaleString("en-US")} kcal.
-          ${goal.targetLossKg} kg × ${KCAL_PER_KG_FAT.toLocaleString("en-US")} ÷ (${goal.weeks} weeks × 7 days)
-          = <strong>${plan.deficit} kcal</strong> less per day.</li>
+        <li>${deficitStep(goal)}</li>
         <li>${lastStep}</li>
       </ol>
     </details>`;
@@ -359,7 +414,7 @@ function renderOverview() {
 }
 
 /** A small line chart of logged weights, with the goal weight as a dashed line. */
-function weightChart(entries, goalKg) {
+function weightChart(entries, goalKg, units) {
   if (entries.length < 2) return "";
   const width = 300;
   const height = 120;
@@ -375,9 +430,9 @@ function weightChart(entries, goalKg) {
     .join("");
   return `
     <svg viewBox="0 0 ${width} ${height}" role="img"
-      aria-label="Weight from ${entries[0].kg} kg to ${entries[entries.length - 1].kg} kg; goal ${goalKg} kg">
+      aria-label="Weight from ${formatWeight(entries[0].kg, units)} to ${formatWeight(entries[entries.length - 1].kg, units)}; goal ${formatWeight(goalKg, units)}">
       <line class="goal-line" x1="${pad}" x2="${width - pad}" y1="${y(goalKg).toFixed(1)}" y2="${y(goalKg).toFixed(1)}"></line>
-      <text class="goal-label" x="${width - pad}" y="${(y(goalKg) - 4).toFixed(1)}" text-anchor="end">goal ${goalKg} kg</text>
+      <text class="goal-label" x="${width - pad}" y="${(y(goalKg) - 4).toFixed(1)}" text-anchor="end">goal ${formatWeight(goalKg, units)}</text>
       <polyline points="${points}"></polyline>
       ${dots}
     </svg>`;
@@ -390,22 +445,23 @@ function renderProgress() {
     targetLossKg: currentProfile.goal.targetLossKg,
     entries,
   });
-  document.getElementById("progress-start").textContent = summary.startKg;
-  document.getElementById("progress-latest").textContent = summary.latestKg;
-  document.getElementById("progress-lost").textContent = summary.lostKg;
-  let message = `Your goal is ${summary.goalKg} kg.`;
-  if (summary.reached) message = `You reached your goal of ${summary.goalKg} kg. Well done!`;
-  else if (entries.length) message += ` ${summary.leftKg} kg to go.`;
+  const { units } = currentProfile.goal;
+  document.getElementById("progress-start").textContent = fromKg(summary.startKg, units);
+  document.getElementById("progress-latest").textContent = fromKg(summary.latestKg, units);
+  document.getElementById("progress-lost").textContent = fromKg(summary.lostKg, units);
+  let message = `Your goal is ${formatWeight(summary.goalKg, units)}.`;
+  if (summary.reached) message = `You reached your goal of ${formatWeight(summary.goalKg, units)}. Well done!`;
+  else if (entries.length) message += ` ${formatWeight(summary.leftKg, units)} to go.`;
   else message += " Log your weight to start tracking.";
   document.getElementById("progress-message").textContent = message;
-  document.getElementById("weight-chart").innerHTML = weightChart(entries, summary.goalKg);
+  document.getElementById("weight-chart").innerHTML = weightChart(entries, summary.goalKg, units);
   document.getElementById("weights-empty").hidden = entries.length > 0;
   document.getElementById("weight-list").innerHTML = [...entries]
     .reverse()
     .map(
       (entry) => `
         <li>
-          <span>${formatDay(entry.date)}: ${entry.kg} kg</span>
+          <span>${formatDay(entry.date)}: ${formatWeight(entry.kg, units)}</span>
           <button type="button" class="delete-entry secondary" data-date="${escapeHtml(entry.date)}"
             aria-label="Delete this weight">✕</button>
         </li>`,
@@ -640,6 +696,13 @@ renameForm.addEventListener("submit", (event) => {
 
 document.getElementById("edit-goal").addEventListener("click", showGoalForm);
 
+// Switching units rewrites what is already typed in the new units, so nothing has to be re-entered.
+profileForm.elements.units.addEventListener("change", () => {
+  const typed = readGoal();
+  setFormUnits(profileForm.elements.units.value);
+  fillMeasurements(typed, formUnits);
+});
+
 document.getElementById("cancel-edit").addEventListener("click", () => {
   if (!currentProfile) return showHome();
   fillProfileForm(currentProfile);
@@ -648,7 +711,7 @@ document.getElementById("cancel-edit").addEventListener("click", () => {
 });
 
 document.getElementById("delete-profile").addEventListener("click", () => {
-  if (!confirm(`Delete "${currentProfile.name}" and all of its meals? This cannot be undone.`)) return;
+  if (!confirm(`Delete "${currentProfile.name}" and all of its meals, exercise, and weights? This cannot be undone.`)) return;
   deleteProfile(currentProfile.id);
   showHome();
 });
@@ -710,13 +773,14 @@ document.getElementById("tab-progress").addEventListener("click", () => showTab(
 
 weightForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const kg = Math.round(Number(weightForm.kg.value) * 10) / 10;
-  const problems = validateWeight(kg);
+  const { units } = currentProfile.goal;
+  const kg = toKg(Number(weightForm.kg.value), units);
+  const problems = validateWeight(kg, units);
   showErrors("weight-errors", problems);
   if (problems.length) return;
   logWeight(currentProfile.id, kg);
   const saved = document.getElementById("weight-saved");
-  saved.textContent = `✓ Saved ${kg} kg for today.`;
+  saved.textContent = `✓ Saved ${formatWeight(kg, units)} for today.`;
   saved.hidden = false;
   weightForm.reset();
   renderProgress();

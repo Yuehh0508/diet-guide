@@ -1,4 +1,7 @@
 // Calorie math for the diet guide. Pure functions, no DOM, so they can be tested on their own.
+// Goals are stored in kg and cm; messages are written in the profile's own units.
+
+import { formatHeight, formatWeight } from "./units.js";
 
 export const KCAL_PER_KG_FAT = 7700;
 
@@ -24,15 +27,17 @@ export function basalMetabolicRate({ sex, weightKg, heightCm, age }) {
 /** Validates a goal (body stats plus weight-loss target) and returns a list of human-readable problems (empty if valid). */
 export function validateGoal(goal) {
   const problems = [];
-  const { sex, age, heightCm, weightKg, activity, targetLossKg, weeks } = goal;
+  const { units, sex, age, heightCm, weightKg, activity, targetLossKg, weeks } = goal;
   if (sex !== "male" && sex !== "female") problems.push("Choose a sex for the calorie formula.");
   if (!(age >= 15 && age <= 100)) problems.push("Age must be between 15 and 100.");
-  if (!(heightCm >= 120 && heightCm <= 230)) problems.push("Height must be between 120 and 230 cm.");
-  if (!(weightKg >= 35 && weightKg <= 300)) problems.push("Weight must be between 35 and 300 kg.");
+  if (!(heightCm >= 120 && heightCm <= 230)) {
+    problems.push(`Height must be between ${formatHeight(120, units)} and ${formatHeight(230, units)}.`);
+  }
+  problems.push(...validateWeight(weightKg, units));
   if (!ACTIVITY_LEVELS[activity]) problems.push("Choose an activity level.");
-  if (!(targetLossKg > 0)) problems.push("Weight to lose must be more than 0 kg.");
+  if (!(targetLossKg > 0)) problems.push(`Weight to lose must be more than ${formatWeight(0, units)}.`);
   else if (targetLossKg >= weightKg) {
-    problems.push(`Weight to lose must be less than your current weight (${weightKg} kg).`);
+    problems.push(`Weight to lose must be less than your current weight (${formatWeight(weightKg, units)}).`);
   }
   if (!(weeks >= 1 && weeks <= 104)) problems.push("Time frame must be between 1 and 104 weeks.");
   return problems;
@@ -56,8 +61,8 @@ export function dailyPlan(goal) {
   if (weeklyLossKg > safeWeeklyLossKg) {
     const saferWeeks = Math.ceil(goal.targetLossKg / safeWeeklyLossKg);
     warnings.push(
-      `Losing ${weeklyLossKg.toFixed(1)} kg a week is faster than the usual safe pace ` +
-        `(about ${safeWeeklyLossKg.toFixed(1)} kg a week for you). Consider ${saferWeeks} weeks instead.`,
+      `Losing ${formatWeight(weeklyLossKg, goal.units)} a week is faster than the usual safe pace ` +
+        `(about ${formatWeight(safeWeeklyLossKg, goal.units)} a week for you). Consider ${saferWeeks} weeks instead.`,
     );
   }
   if (maintenance - deficit < minimum) {
@@ -129,27 +134,24 @@ export function dayOverview({ target, eaten, burned }) {
   return { target, eaten, burned, left: Math.max(target - eaten, 0), over: Math.max(eaten - target, 0) };
 }
 
-function roundTenth(kg) {
-  return Math.round(kg * 10) / 10;
-}
-
 /**
  * Weight progress toward the goal. The goal's body weight is the starting point, and the latest
- * logged weight (entries oldest first) is where the user is now.
+ * logged weight (entries oldest first) is where the user is now. Values are not rounded here:
+ * rounding to 0.1 kg before converting to pounds would make the pounds shown slightly wrong.
  */
 export function progressSummary({ startKg, targetLossKg, entries }) {
   const latestKg = entries.length ? entries[entries.length - 1].kg : startKg;
-  const goalKg = roundTenth(startKg - targetLossKg);
+  const goalKg = startKg - targetLossKg;
   return {
     startKg,
     latestKg,
     goalKg,
-    lostKg: roundTenth(startKg - latestKg),
-    leftKg: roundTenth(Math.max(latestKg - goalKg, 0)),
-    reached: latestKg <= goalKg,
+    lostKg: startKg - latestKg,
+    leftKg: Math.max(latestKg - goalKg, 0),
+    reached: latestKg <= goalKg + 1e-9,
   };
 }
 
-export function validateWeight(kg) {
-  return kg >= 35 && kg <= 300 ? [] : ["Weight must be between 35 and 300 kg."];
+export function validateWeight(kg, units) {
+  return kg >= 35 && kg <= 300 ? [] : [`Weight must be between ${formatWeight(35, units)} and ${formatWeight(300, units)}.`];
 }

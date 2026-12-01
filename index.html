@@ -66,6 +66,12 @@
                 <label class="wide">Profile name
                   <input name="name" type="text" maxlength="40" placeholder="e.g. Alex – summer goal" required />
                 </label>
+                <label class="wide">Units
+                  <select name="units">
+                    <option value="metric">Metric (kg, cm)</option>
+                    <option value="us">U.S. (lb, ft and in)</option>
+                  </select>
+                </label>
                 <label>Sex (for the calorie formula)
                   <select name="sex" required>
                     <option value="">Choose…</option>
@@ -76,17 +82,28 @@
                 <label>Age
                   <input name="age" type="number" inputmode="numeric" min="15" max="100" required />
                 </label>
-                <label>Height (cm)
-                  <input name="heightCm" type="number" inputmode="decimal" min="120" max="230" required />
+                <label class="metric-only">Height (cm)
+                  <input name="heightCm" type="number" inputmode="decimal" min="120" max="230" />
                 </label>
-                <label>Weight (kg)
-                  <input name="weightKg" type="number" inputmode="decimal" min="35" max="300" step="0.1" required />
+                <div class="us-only height-us">
+                  <span class="field-title" id="height-us-label">Height</span>
+                  <div class="feet-inches">
+                    <input name="heightFt" type="number" inputmode="numeric" min="3" max="7"
+                      aria-labelledby="height-us-label feet-label" />
+                    <span id="feet-label">ft</span>
+                    <input name="heightIn" type="number" inputmode="numeric" min="0" max="11"
+                      aria-labelledby="height-us-label inches-label" />
+                    <span id="inches-label">in</span>
+                  </div>
+                </div>
+                <label><span>Weight (<span class="weight-unit">kg</span>)</span>
+                  <input name="weight" type="number" inputmode="decimal" step="0.1" required />
                 </label>
                 <label class="wide">Activity level
                   <select name="activity" required></select>
                 </label>
-                <label>Weight to lose (kg)
-                  <input name="targetLossKg" type="number" inputmode="decimal" min="0.5" step="0.5" required />
+                <label><span>Weight to lose (<span class="weight-unit">kg</span>)</span>
+                  <input name="targetLoss" type="number" inputmode="decimal" step="0.1" required />
                 </label>
                 <label>In how many weeks
                   <input name="weeks" type="number" inputmode="numeric" min="1" max="104" required />
@@ -210,7 +227,7 @@
             </p>
             <form id="weight-form" novalidate>
               <div class="grid">
-                <label>Today's weight (kg)
+                <label><span>Today's weight (<span class="weight-unit">kg</span>)</span>
                   <input name="kg" type="number" inputmode="decimal" min="35" max="300" step="0.1" required />
                 </label>
               </div>
@@ -223,9 +240,9 @@
           <section class="card">
             <h2>Your progress</h2>
             <div class="stats">
-              <div class="stat"><strong id="progress-start"></strong><span>starting kg</span></div>
-              <div class="stat"><strong id="progress-latest"></strong><span>latest kg</span></div>
-              <div class="stat target"><strong id="progress-lost"></strong><span>kg lost</span></div>
+              <div class="stat"><strong id="progress-start"></strong><span>starting <span class="weight-unit">kg</span></span></div>
+              <div class="stat"><strong id="progress-latest"></strong><span>latest <span class="weight-unit">kg</span></span></div>
+              <div class="stat target"><strong id="progress-lost"></strong><span><span class="weight-unit">kg</span> lost</span></div>
             </div>
             <p id="progress-message"></p>
             <div id="weight-chart"></div>

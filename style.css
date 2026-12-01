@@ -762,6 +762,8 @@ button.danger {
   color: #fff;
 }
 
+.metric-only[hidden],
+.us-only[hidden],
 .custom-exercise[hidden] {
   display: none;
 }
@@ -848,4 +850,27 @@ button.danger {
 
 #progress-message {
   margin-top: 12px;
+}
+
+.height-us {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-title {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.feet-inches {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.feet-inches input {
+  min-width: 0;
 }
