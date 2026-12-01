@@ -11,7 +11,7 @@
     <main>
       <header>
         <h1>Diet Guide</h1>
-        <p class="subtitle">Set your weight-loss goal, then check each meal against it.</p>
+        <p class="subtitle">Set a weight goal, then check your meals, exercise, and progress against it.</p>
       </header>
 
       <div id="home-view">
@@ -72,6 +72,9 @@
                     <option value="us">U.S. (lb, ft and in)</option>
                   </select>
                 </label>
+                <label class="wide">Goal
+                  <select name="goalType"></select>
+                </label>
                 <label>Sex (for the calorie formula)
                   <select name="sex" required>
                     <option value="">Choose…</option>
@@ -102,10 +105,11 @@
                 <label class="wide">Activity level
                   <select name="activity" required></select>
                 </label>
-                <label><span>Weight to lose (<span class="weight-unit">kg</span>)</span>
-                  <input name="targetLoss" type="number" inputmode="decimal" step="0.1" required />
+                <label class="change-only"><span>Weight to <span id="change-verb">lose</span>
+                    (<span class="weight-unit">kg</span>)</span>
+                  <input name="change" type="number" inputmode="decimal" step="0.1" />
                 </label>
-                <label>In how many weeks
+                <label class="change-only">In how many weeks
                   <input name="weeks" type="number" inputmode="numeric" min="1" max="104" required />
                 </label>
               </div>
@@ -242,7 +246,8 @@
             <div class="stats">
               <div class="stat"><strong id="progress-start"></strong><span>starting <span class="weight-unit">kg</span></span></div>
               <div class="stat"><strong id="progress-latest"></strong><span>latest <span class="weight-unit">kg</span></span></div>
-              <div class="stat target"><strong id="progress-lost"></strong><span><span class="weight-unit">kg</span> lost</span></div>
+              <div class="stat target"><strong id="progress-change"></strong><span><span class="weight-unit">kg</span>
+                <span id="progress-change-label">lost</span></span></div>
             </div>
             <p id="progress-message"></p>
             <div id="weight-chart"></div>

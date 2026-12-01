@@ -17,6 +17,16 @@ const MIN_DAILY_KCAL = { male: 1500, female: 1200 };
 
 // Losing more than about 1% of body weight per week is generally considered too fast.
 const MAX_WEEKLY_LOSS_FRACTION = 0.01;
+// Gaining faster than about 0.5% a week adds mostly fat rather than muscle.
+const MAX_WEEKLY_GAIN_FRACTION = 0.005;
+// When maintaining, staying within this much of the starting weight counts as on track.
+const MAINTAIN_RANGE_KG = 1;
+
+export const GOAL_TYPES = {
+  lose: { label: "Lose weight", verb: "lose" },
+  maintain: { label: "Keep my weight", verb: "keep" },
+  gain: { label: "Gain weight", verb: "gain" },
+};
 
 /** Mifflin-St Jeor basal metabolic rate, in kcal/day. */
 export function basalMetabolicRate({ sex, weightKg, heightCm, age }) {
@@ -24,10 +34,11 @@ export function basalMetabolicRate({ sex, weightKg, heightCm, age }) {
   return sex === "male" ? base + 5 : base - 161;
 }
 
-/** Validates a goal (body stats plus weight-loss target) and returns a list of human-readable problems (empty if valid). */
+/** Validates a goal (body stats plus what to do with weight) and returns a list of human-readable problems (empty if valid). */
 export function validateGoal(goal) {
   const problems = [];
-  const { units, sex, age, heightCm, weightKg, activity, targetLossKg, weeks } = goal;
+  const { units, goalType, sex, age, heightCm, weightKg, activity, changeKg, weeks } = goal;
+  if (!GOAL_TYPES[goalType]) problems.push("Choose whether to lose, keep, or gain weight.");
   if (sex !== "male" && sex !== "female") problems.push("Choose a sex for the calorie formula.");
   if (!(age >= 15 && age <= 100)) problems.push("Age must be between 15 and 100.");
   if (!(heightCm >= 120 && heightCm <= 230)) {
@@ -35,50 +46,60 @@ export function validateGoal(goal) {
   }
   problems.push(...validateWeight(weightKg, units));
   if (!ACTIVITY_LEVELS[activity]) problems.push("Choose an activity level.");
-  if (!(targetLossKg > 0)) problems.push(`Weight to lose must be more than ${formatWeight(0, units)}.`);
-  else if (targetLossKg >= weightKg) {
-    problems.push(`Weight to lose must be less than your current weight (${formatWeight(weightKg, units)}).`);
+  // Keeping a weight needs no amount or time frame.
+  if (goalType === "lose" || goalType === "gain") {
+    const verb = GOAL_TYPES[goalType].verb;
+    if (!(changeKg > 0)) problems.push(`Weight to ${verb} must be more than ${formatWeight(0, units)}.`);
+    else if (changeKg >= weightKg) {
+      problems.push(`Weight to ${verb} must be less than your current weight (${formatWeight(weightKg, units)}).`);
+    }
+    if (!(weeks >= 1 && weeks <= 104)) problems.push("Time frame must be between 1 and 104 weeks.");
   }
-  if (!(weeks >= 1 && weeks <= 104)) problems.push("Time frame must be between 1 and 104 weeks.");
   return problems;
 }
 
+/** A warning when the weekly change is faster than the given share of body weight, else null. */
+function paceWarning(goal, maxFraction, verb, pace, consequence = "") {
+  const weeklyKg = goal.changeKg / goal.weeks;
+  const safeWeeklyKg = goal.weightKg * maxFraction;
+  if (weeklyKg <= safeWeeklyKg) return null;
+  const saferWeeks = Math.ceil(goal.changeKg / safeWeeklyKg);
+  return (
+    `${verb} ${formatWeight(weeklyKg, goal.units)} a week is faster than ${pace} ` +
+    `(about ${formatWeight(safeWeeklyKg, goal.units)} a week for you)${consequence}. Consider ${saferWeeks} weeks instead.`
+  );
+}
+
 /**
- * Turns a goal into a daily plan: maintenance calories, the deficit
- * the goal needs, the resulting daily calorie target, and any safety warnings.
+ * Turns a goal into a daily plan: maintenance calories, how many calories a day to eat less
+ * (losing) or more (gaining), the resulting daily calorie target, and any safety warnings.
  */
 export function dailyPlan(goal) {
   const bmr = basalMetabolicRate(goal);
-  const maintenance = bmr * ACTIVITY_LEVELS[goal.activity].factor;
-  const deficit = (goal.targetLossKg * KCAL_PER_KG_FAT) / (goal.weeks * 7);
+  const maintenance = Math.round(bmr * ACTIVITY_LEVELS[goal.activity].factor);
+  const dailyChange = goal.goalType === "maintain" ? 0 : Math.round((goal.changeKg * KCAL_PER_KG_FAT) / (goal.weeks * 7));
   const minimum = MIN_DAILY_KCAL[goal.sex];
-  // Rounded parts are subtracted so the numbers shown to the user add up exactly.
-  const target = Math.max(Math.round(maintenance) - Math.round(deficit), minimum);
-
   const warnings = [];
-  const weeklyLossKg = goal.targetLossKg / goal.weeks;
-  const safeWeeklyLossKg = goal.weightKg * MAX_WEEKLY_LOSS_FRACTION;
-  if (weeklyLossKg > safeWeeklyLossKg) {
-    const saferWeeks = Math.ceil(goal.targetLossKg / safeWeeklyLossKg);
+
+  // Rounded parts are added or subtracted so the numbers shown to the user add up exactly.
+  let target = maintenance;
+  if (goal.goalType === "lose") {
+    target = Math.max(maintenance - dailyChange, minimum);
+    warnings.push(paceWarning(goal, MAX_WEEKLY_LOSS_FRACTION, "Losing", "the usual safe pace"));
+    if (maintenance - dailyChange < minimum) {
+      warnings.push(
+        `This goal would put you below ${minimum} kcal a day, so your target is held at ${minimum}. ` +
+          "You will reach the goal more slowly than planned.",
+      );
+    }
+  } else if (goal.goalType === "gain") {
+    target = maintenance + dailyChange;
     warnings.push(
-      `Losing ${formatWeight(weeklyLossKg, goal.units)} a week is faster than the usual safe pace ` +
-        `(about ${formatWeight(safeWeeklyLossKg, goal.units)} a week for you). Consider ${saferWeeks} weeks instead.`,
-    );
-  }
-  if (maintenance - deficit < minimum) {
-    warnings.push(
-      `This goal would put you below ${minimum} kcal a day, so your target is held at ${minimum}. ` +
-        "You will reach the goal more slowly than planned.",
+      paceWarning(goal, MAX_WEEKLY_GAIN_FRACTION, "Gaining", "a lean pace", ", so much of the extra would be fat"),
     );
   }
 
-  return {
-    bmr: Math.round(bmr),
-    maintenance: Math.round(maintenance),
-    deficit: Math.round(deficit),
-    target: Math.round(target),
-    warnings,
-  };
+  return { bmr: Math.round(bmr), maintenance, dailyChange, target, warnings: warnings.filter(Boolean) };
 }
 
 /** Calories in a portion, given the food's kcal per 100 g. */
@@ -95,7 +116,7 @@ export function mealCalories(items) {
  * Judges one meal (one or more foods) against the day's target, counting meals already
  * eaten today. Returns a verdict ("good" | "caution" | "over") and plain-language advice.
  */
-export function judgeMeal({ items, dailyTarget, eatenSoFar }) {
+export function judgeMeal({ items, dailyTarget, eatenSoFar, goalType = "lose" }) {
   const kcal = mealCalories(items);
   const remainingBefore = dailyTarget - eatenSoFar;
   const remainingAfter = remainingBefore - kcal;
@@ -103,13 +124,18 @@ export function judgeMeal({ items, dailyTarget, eatenSoFar }) {
   const advice = [];
 
   let verdict;
+  const overNote = {
+    lose: "Today you would not have a deficit from this meal.",
+    maintain: "Eating more than this most days would slowly add weight.",
+    gain: "A little over is fine when gaining, but going far over most days adds mostly fat.",
+  };
   if (remainingAfter < 0) {
     verdict = "over";
     advice.push(
-      `This meal is ${kcal} kcal, which takes you ${-remainingAfter} kcal over today's target. ` +
-        "Today you would not have a deficit from this meal.",
+      `This meal is ${kcal} kcal, which takes you ${-remainingAfter} kcal over today's target. ${overNote[goalType]}`,
     );
-  } else if (shareOfDay > 0.4) {
+  } else if (shareOfDay > 0.4 && goalType !== "gain") {
+    // A big meal is a concern when eating less, but often the easiest way to eat enough when gaining.
     verdict = "caution";
     advice.push(
       `This meal is ${kcal} kcal, ${Math.round(shareOfDay * 100)}% of your whole day. ` +
@@ -139,17 +165,17 @@ export function dayOverview({ target, eaten, burned }) {
  * logged weight (entries oldest first) is where the user is now. Values are not rounded here:
  * rounding to 0.1 kg before converting to pounds would make the pounds shown slightly wrong.
  */
-export function progressSummary({ startKg, targetLossKg, entries }) {
+export function progressSummary({ startKg, goalType = "lose", changeKg, entries }) {
   const latestKg = entries.length ? entries[entries.length - 1].kg : startKg;
-  const goalKg = startKg - targetLossKg;
-  return {
-    startKg,
-    latestKg,
-    goalKg,
-    lostKg: startKg - latestKg,
-    leftKg: Math.max(latestKg - goalKg, 0),
-    reached: latestKg <= goalKg + 1e-9,
-  };
+  // How much the weight moved in the goal's direction (for keeping: how far it drifted).
+  const direction = goalType === "gain" ? 1 : -1;
+  const goalKg = startKg + direction * (goalType === "maintain" ? 0 : changeKg);
+  const changedKg = goalType === "maintain" ? latestKg - startKg : direction * (latestKg - startKg);
+  if (goalType === "maintain") {
+    return { startKg, latestKg, goalKg, changedKg, leftKg: 0, reached: Math.abs(changedKg) <= MAINTAIN_RANGE_KG };
+  }
+  const leftKg = Math.max(direction * (goalKg - latestKg), 0);
+  return { startKg, latestKg, goalKg, changedKg, leftKg, reached: leftKg < 1e-9 };
 }
 
 export function validateWeight(kg, units) {

@@ -45,8 +45,18 @@ function exerciseKey(profileId, date) {
   return `dietGuide.profile.${profileId}.exercise.${date}`;
 }
 
+/**
+ * Goals saved before gaining and keeping weight existed were all weight loss, stored as
+ * targetLossKg. They read as { goalType: "lose", changeKg } with the same numbers.
+ */
+export function normalizeGoal(goal) {
+  if (goal.goalType) return goal;
+  const { targetLossKg, ...rest } = goal;
+  return { ...rest, goalType: "lose", changeKg: targetLossKg };
+}
+
 export function loadProfiles() {
-  return loadJson(PROFILES_KEY, []);
+  return loadJson(PROFILES_KEY, []).map((profile) => ({ ...profile, goal: normalizeGoal(profile.goal) }));
 }
 
 export function findProfile(id) {

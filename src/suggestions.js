@@ -126,6 +126,23 @@ function addOnSuggestion({ items, remainingBefore }) {
   return { heading: "Make it better", options: fits ? [option([...meal, addition], remainingBefore, note)] : [] };
 }
 
+/** When gaining: the same meal plus protein and plus carbs, as long as there is still room today. */
+function biggerMeals({ items, remainingBefore }) {
+  const meal = mealPortions(items);
+  const mealKcal = meal.reduce((sum, item) => sum + item.kcal, 0);
+  if (remainingBefore - mealKcal <= 0) return { heading: "Make it bigger", options: [] };
+
+  const has = (...kinds) => items.some((item) => kinds.includes(item.food.kind));
+  const protein = has("protein")
+    ? [portion(findFood("Greek yogurt (plain)"), 150), "A protein snack helps the extra calories build muscle."]
+    : [portion(findFood("Chicken breast"), 120), "Adding protein helps the extra calories build muscle."];
+  const carbs = has("carbs")
+    ? [portion(findFood("Banana"), 120), "A banana is an easy way to add calories."]
+    : [portion(findFood("White rice"), 150), "A portion of rice is an easy way to add calories."];
+  const options = [protein, carbs].map(([addition, note]) => option([...meal, addition], remainingBefore, note));
+  return { heading: "Make it bigger", options };
+}
+
 /** The meal that fits the current time of day, used to preselect the meal type. */
 export function mealTypeForHour(hour) {
   if (hour < 11) return "Breakfast";
@@ -135,10 +152,12 @@ export function mealTypeForHour(hour) {
 }
 
 /**
- * Suggests specific alternatives for a checked meal (a list of { food, grams }). A big or over-budget meal gets
- * smaller or lighter versions; a meal that fits gets a filling addition.
+ * Suggests specific alternatives for a checked meal (a list of { food, grams }). When gaining, meals get
+ * bigger versions. Otherwise a big or over-budget meal gets smaller or lighter versions, and a meal that
+ * fits gets a filling addition.
  */
-export function suggestAlternatives({ items, mealType, verdict, dailyTarget, remainingBefore }) {
+export function suggestAlternatives({ items, mealType, verdict, dailyTarget, remainingBefore, goalType = "lose" }) {
+  if (goalType === "gain") return biggerMeals({ items, remainingBefore });
   if (verdict === "good") return addOnSuggestion({ items, remainingBefore });
   return ratherSuggestions({ items, mealType, dailyTarget, remainingBefore });
 }

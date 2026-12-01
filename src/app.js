@@ -1,5 +1,6 @@
 import {
   ACTIVITY_LEVELS,
+  GOAL_TYPES,
   KCAL_PER_KG_FAT,
   dailyPlan,
   dayOverview,
@@ -84,6 +85,9 @@ function showErrors(listId, problems) {
 }
 
 function fillSelects() {
+  profileForm.goalType.innerHTML = Object.entries(GOAL_TYPES)
+    .map(([value, type]) => `<option value="${value}">${type.label}</option>`)
+    .join("");
   profileForm.activity.innerHTML =
     '<option value="">Choose…</option>' +
     Object.entries(ACTIVITY_LEVELS)
@@ -129,25 +133,27 @@ function readGoal() {
   const number = (field) => Number(data.get(field));
   return {
     units: formUnits,
+    goalType: data.get("goalType"),
     sex: data.get("sex"),
     age: number("age"),
     heightCm: isUs(formUnits) ? feetInchesToCm(number("heightFt"), number("heightIn")) : number("heightCm"),
     weightKg: toKg(number("weight"), formUnits),
     activity: data.get("activity"),
-    targetLossKg: toKg(number("targetLoss"), formUnits),
-    weeks: number("weeks"),
+    // Keeping a weight has no amount or time frame.
+    changeKg: data.get("goalType") === "maintain" ? 0 : toKg(number("change"), formUnits),
+    weeks: data.get("goalType") === "maintain" ? 0 : number("weeks"),
   };
 }
 
 /** Writes height and weights into the form in the given units; empty values stay empty. */
-function fillMeasurements({ heightCm, weightKg, targetLossKg }, units) {
+function fillMeasurements({ heightCm, weightKg, changeKg }, units) {
   const show = (value, convert) => (value > 0 ? convert(value) : "");
   const { feet, inches } = cmToFeetInches(heightCm || 0);
   profileForm.elements.heightCm.value = show(heightCm, (cm) => Math.round(cm * 10) / 10);
   profileForm.elements.heightFt.value = heightCm > 0 ? feet : "";
   profileForm.elements.heightIn.value = heightCm > 0 ? inches : "";
   profileForm.elements.weight.value = show(weightKg, (kg) => fromKg(kg, units));
-  profileForm.elements.targetLoss.value = show(targetLossKg, (kg) => fromKg(kg, units));
+  profileForm.elements.change.value = show(changeKg, (kg) => fromKg(kg, units));
 }
 
 function setFormUnits(units) {
@@ -156,16 +162,27 @@ function setFormUnits(units) {
   showUnits(units);
 }
 
+/** Keeping a weight needs no amount or weeks, and the amount's label says lose or gain. */
+function showGoalTypeFields() {
+  const goalType = profileForm.elements.goalType.value;
+  profileForm.querySelectorAll(".change-only").forEach((field) => (field.hidden = goalType === "maintain"));
+  document.getElementById("change-verb").textContent = GOAL_TYPES[goalType].verb;
+}
+
 function fillProfileForm(profile) {
   const { goal } = profile;
   profileForm.elements.name.value = profile.name;
   setFormUnits(goal.units ?? "metric");
-  for (const field of ["sex", "age", "activity", "weeks"]) profileForm.elements[field].value = goal[field];
+  for (const field of ["goalType", "sex", "age", "activity"]) profileForm.elements[field].value = goal[field];
+  profileForm.elements.weeks.value = goal.weeks > 0 ? goal.weeks : "";
+  showGoalTypeFields();
   fillMeasurements(goal, formUnits);
 }
 
 function goalDescription(goal) {
-  return `Lose ${formatWeight(goal.targetLossKg, goal.units)} in ${goal.weeks} weeks`;
+  if (goal.goalType === "maintain") return `Keep ${formatWeight(goal.weightKg, goal.units)}`;
+  const verb = goal.goalType === "gain" ? "Gain" : "Lose";
+  return `${verb} ${formatWeight(goal.changeKg, goal.units)} in ${goal.weeks} weeks`;
 }
 
 // ---- Home screen ----
@@ -208,6 +225,7 @@ function showRenameForm(editing) {
 function resetProfileScreen() {
   profileForm.reset();
   setFormUnits("metric");
+  showGoalTypeFields();
   resetMealForm();
   exerciseForm.reset();
   showCustomExerciseFields();
@@ -281,25 +299,35 @@ function showGoalForm() {
 }
 
 // Pounds get their own round figure (about 3,500 kcal per lb), so that line shows "≈" rather than "=".
-function deficitStep(goal) {
-  const perKg = KCAL_PER_KG_FAT.toLocaleString("en-US");
+function changeStep(goal) {
+  if (goal.goalType === "maintain") return "To keep your weight, you eat about that much: no deficit or surplus.";
+  const losing = goal.goalType === "lose";
+  const what = losing ? "Losing 1 {unit} of body fat" : "Gaining 1 {unit}";
+  const result = `<strong>${plan.dailyChange} kcal</strong> ${losing ? "less" : "more"} per day.`;
   const days = `(${goal.weeks} weeks × 7 days)`;
   if (isUs(goal.units)) {
-    return `Losing 1 lb of body fat takes about 3,500 kcal. ${formatWeight(goal.targetLossKg, "us")} × 3,500 ÷ ${days}
-      ≈ <strong>${plan.deficit} kcal</strong> less per day.`;
+    return `${what.replace("{unit}", "lb")} takes about 3,500 kcal. ${formatWeight(goal.changeKg, "us")} × 3,500 ÷ ${days}
+      ≈ ${result}`;
   }
-  return `Losing 1 kg of body fat takes about ${perKg} kcal. ${formatWeight(goal.targetLossKg, "metric")} × ${perKg} ÷ ${days}
-    = <strong>${plan.deficit} kcal</strong> less per day.`;
+  const perKg = KCAL_PER_KG_FAT.toLocaleString("en-US");
+  return `${what.replace("{unit}", "kg")} takes about ${perKg} kcal. ${formatWeight(goal.changeKg, "metric")} × ${perKg} ÷
+    ${days} = ${result}`;
+}
+
+function lastPlanStep(goal) {
+  if (goal.goalType === "maintain") return `So you eat <strong>${plan.target} kcal</strong> per day.`;
+  if (goal.goalType === "gain") {
+    return `${plan.maintenance} + ${plan.dailyChange} = <strong>${plan.target} kcal</strong> to eat per day.`;
+  }
+  const unheldTarget = plan.maintenance - plan.dailyChange;
+  return plan.target > unheldTarget
+    ? `That would be ${unheldTarget} kcal, which is below the safe minimum, so your target is held at ${plan.target} kcal.`
+    : `${plan.maintenance} − ${plan.dailyChange} = <strong>${plan.target} kcal</strong> to eat per day.`;
 }
 
 /** Walks through the calculation with the user's own numbers, so the target is not a mystery. */
 function planExplanation(goal) {
   const activity = ACTIVITY_LEVELS[goal.activity];
-  const unheldTarget = plan.maintenance - plan.deficit;
-  const lastStep =
-    plan.target > unheldTarget
-      ? `That would be ${unheldTarget} kcal, which is below the safe minimum, so your target is held at ${plan.target} kcal.`
-      : `${plan.maintenance} − ${plan.deficit} = <strong>${plan.target} kcal</strong> to eat per day.`;
   return `
     <details class="plan-explainer">
       <summary>How is this worked out?</summary>
@@ -308,10 +336,16 @@ function planExplanation(goal) {
           height, and weight (the Mifflin-St Jeor formula).</li>
         <li>Your activity level (${escapeHtml(activity.label.toLowerCase())}) multiplies that by ${activity.factor}:
           about <strong>${plan.maintenance} kcal</strong> a day keeps your weight the same.</li>
-        <li>${deficitStep(goal)}</li>
-        <li>${lastStep}</li>
+        <li>${changeStep(goal)}</li>
+        <li>${lastPlanStep(goal)}</li>
       </ol>
     </details>`;
+}
+
+function changeStat(goalType) {
+  if (goalType === "gain") return `<div class="stat"><strong>+${plan.dailyChange}</strong><span>daily surplus needed</span></div>`;
+  if (goalType === "maintain") return '<div class="stat"><strong>0</strong><span>no change needed</span></div>';
+  return `<div class="stat"><strong>−${plan.dailyChange}</strong><span>daily deficit needed</span></div>`;
 }
 
 function renderPlan() {
@@ -319,7 +353,7 @@ function renderPlan() {
   planBox.innerHTML = `
     <div class="stats">
       <div class="stat"><strong>${plan.maintenance}</strong><span>kcal to stay the same</span></div>
-      <div class="stat"><strong>−${plan.deficit}</strong><span>daily deficit needed</span></div>
+      ${changeStat(currentProfile.goal.goalType)}
       <div class="stat target"><strong>${plan.target}</strong><span>kcal to eat per day</span></div>
     </div>
     ${warnings}
@@ -438,22 +472,30 @@ function weightChart(entries, goalKg, units) {
     </svg>`;
 }
 
+function progressMessage(summary, goalType, units, entryCount) {
+  if (!entryCount) return `Your goal: ${goalDescription(currentProfile.goal).toLowerCase()}. Log your weight to start tracking.`;
+  const goal = formatWeight(summary.goalKg, units);
+  if (goalType === "maintain") {
+    return summary.reached
+      ? `You're within ${formatWeight(1, units)} of your starting weight. Nice and steady.`
+      : `You're ${formatWeight(Math.abs(summary.changedKg), units)} ${summary.changedKg > 0 ? "above" : "below"} your ` +
+          "starting weight. Small daily changes add up, so check your meals over the next few days.";
+  }
+  if (summary.reached) return `You reached your goal of ${goal}. Well done!`;
+  return `Your goal is ${goal}. ${formatWeight(summary.leftKg, units)} to go.`;
+}
+
 function renderProgress() {
   const entries = weightLog(currentProfile.id);
-  const summary = progressSummary({
-    startKg: currentProfile.goal.weightKg,
-    targetLossKg: currentProfile.goal.targetLossKg,
-    entries,
-  });
-  const { units } = currentProfile.goal;
+  const { units, goalType, weightKg, changeKg } = currentProfile.goal;
+  const summary = progressSummary({ startKg: weightKg, goalType, changeKg, entries });
+  const changed = fromKg(summary.changedKg, units);
   document.getElementById("progress-start").textContent = fromKg(summary.startKg, units);
   document.getElementById("progress-latest").textContent = fromKg(summary.latestKg, units);
-  document.getElementById("progress-lost").textContent = fromKg(summary.lostKg, units);
-  let message = `Your goal is ${formatWeight(summary.goalKg, units)}.`;
-  if (summary.reached) message = `You reached your goal of ${formatWeight(summary.goalKg, units)}. Well done!`;
-  else if (entries.length) message += ` ${formatWeight(summary.leftKg, units)} to go.`;
-  else message += " Log your weight to start tracking.";
-  document.getElementById("progress-message").textContent = message;
+  document.getElementById("progress-change").textContent = goalType === "maintain" && changed > 0 ? `+${changed}` : changed;
+  document.getElementById("progress-change-label").textContent =
+    { lose: "lost", gain: "gained", maintain: "change" }[goalType];
+  document.getElementById("progress-message").textContent = progressMessage(summary, goalType, units, entries.length);
   document.getElementById("weight-chart").innerHTML = weightChart(entries, summary.goalKg, units);
   document.getElementById("weights-empty").hidden = entries.length > 0;
   document.getElementById("weight-list").innerHTML = [...entries]
@@ -697,6 +739,8 @@ renameForm.addEventListener("submit", (event) => {
 document.getElementById("edit-goal").addEventListener("click", showGoalForm);
 
 // Switching units rewrites what is already typed in the new units, so nothing has to be re-entered.
+profileForm.elements.goalType.addEventListener("change", showGoalTypeFields);
+
 profileForm.elements.units.addEventListener("change", () => {
   const typed = readGoal();
   setFormUnits(profileForm.elements.units.value);
@@ -729,13 +773,15 @@ mealForm.addEventListener("submit", (event) => {
   const mealType = mealForm.mealType.value;
   const meals = todaysMeals(currentProfile.id);
   const eatenSoFar = meals.reduce((sum, meal) => sum + meal.kcal, 0);
-  const result = judgeMeal({ items, dailyTarget: plan.target, eatenSoFar });
+  const { goalType } = currentProfile.goal;
+  const result = judgeMeal({ items, dailyTarget: plan.target, eatenSoFar, goalType });
   const suggestions = suggestAlternatives({
     items,
     mealType,
     verdict: result.verdict,
     dailyTarget: plan.target,
     remainingBefore: plan.target - eatenSoFar,
+    goalType,
   });
 
   verdictBox.innerHTML = `
