@@ -7,7 +7,7 @@ export const KCAL_PER_KG_FAT = 7700;
 
 export const ACTIVITY_LEVELS = {
   sedentary: { label: "Mostly sitting (little exercise)", factor: 1.2 },
-  light: { label: "Light exercise 1–3 days/week", factor: 1.375 },
+  light: { label: "Light exercise 1–2 days/week", factor: 1.375 },
   moderate: { label: "Moderate exercise 3–5 days/week", factor: 1.55 },
   active: { label: "Hard exercise 6–7 days/week", factor: 1.725 },
 };
@@ -146,7 +146,9 @@ export function judgeMeal({ items, dailyTarget, eatenSoFar, goalType = "lose" })
     advice.push(`This meal is ${kcal} kcal and fits your plan, leaving ${remainingAfter} kcal for today.`);
   }
 
-  const tips = new Set(items.map((item) => item.food.tip).filter(Boolean));
+  // Tips written for eating less would work against a gain goal, so gaining uses its own tips.
+  const tipField = goalType === "gain" ? "gainTip" : "tip";
+  const tips = new Set(items.map((item) => item.food[tipField]).filter(Boolean));
   advice.push(...tips);
 
   return { kcal, verdict, remainingAfter, advice };

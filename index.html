@@ -42,6 +42,7 @@
           <div><strong id="overview-eaten"></strong><span>eaten</span></div>
           <div><strong id="overview-burned"></strong><span>burned by exercise</span></div>
           <div class="overview-left"><strong id="overview-left"></strong><span id="overview-left-label">left to eat</span></div>
+          <p class="overview-note">Exercise isn't added to what's left: your daily target already counts your activity level.</p>
         </section>
 
         <div id="profile-tabs" class="tabs" role="tablist" hidden>
@@ -124,6 +125,7 @@
 
           <section id="meal-section" class="card" hidden>
             <h2>2. Check a meal</h2>
+            <div id="verdict" hidden></div>
             <form id="meal-form" novalidate>
               <div class="grid">
                 <label>Meal
@@ -141,8 +143,7 @@
               <ul id="meal-errors" class="errors" role="alert"></ul>
               <button type="submit">Check this meal</button>
             </form>
-            <div id="verdict" hidden></div>
-          </section>
+            </section>
 
           <template id="food-row-template">
             <li class="food-row">

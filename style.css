@@ -315,8 +315,13 @@ button.secondary {
   display: none;
 }
 
+/* The last meal's result sits above the form for the next meal. */
+#verdict .verdict {
+  margin: 0 0 16px;
+}
+
 .verdict .saved-note {
-  margin-top: 12px;
+  margin: 0 0 8px;
   color: var(--good);
   font-weight: 600;
 }
@@ -792,6 +797,13 @@ button.danger {
 
 .overview[hidden] {
   display: none;
+}
+
+.overview-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .overview div {

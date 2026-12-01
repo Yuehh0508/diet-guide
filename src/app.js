@@ -786,12 +786,14 @@ mealForm.addEventListener("submit", (event) => {
 
   verdictBox.innerHTML = `
     <div class="verdict ${result.verdict}">
+      <p class="saved-note">✓ Saved to today's meals.</p>
       <h3>${VERDICT_TITLES[result.verdict]}</h3>
       ${result.advice.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
       ${renderSuggestions(suggestions)}
-      <p class="saved-note">✓ Saved to today. The form is cleared for your next meal.</p>
     </div>`;
   verdictBox.hidden = false;
+  // On a phone the result could be off-screen; bring it into view.
+  verdictBox.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const loggedItems = items.map(({ food, grams }) => ({ name: food.name, grams }));
   meals.push({ mealType, items: loggedItems, kcal: result.kcal });
